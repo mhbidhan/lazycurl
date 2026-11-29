@@ -15,10 +15,12 @@ type RequestKeys struct {
 	Escape    key.Binding
 	Cancel    key.Binding
 
-	MethodFocus   key.Binding
-	URLFocus      key.Binding
-	ResponseFocus key.Binding
-	Yank          key.Binding
+	MethodFocus    key.Binding
+	URLFocus       key.Binding
+	ResponseFocus  key.Binding
+	ExternalEditor key.Binding
+	Execute        key.Binding
+	Yank           key.Binding
 
 	TabBody    key.Binding
 	TabParams  key.Binding
@@ -46,10 +48,12 @@ func NewRequestKeys() *RequestKeys {
 		Escape:    key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back")),
 		Cancel:    key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "cancel")),
 
-		MethodFocus:   key.NewBinding(key.WithKeys("ctrl+m"), key.WithHelp("ctrl+m", "method")),
-		URLFocus:      key.NewBinding(key.WithKeys("ctrl+l"), key.WithHelp("ctrl+l", "url")),
-		ResponseFocus: key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "response")),
-		Yank:          key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "yank")),
+		MethodFocus:    key.NewBinding(key.WithKeys("ctrl+m"), key.WithHelp("ctrl+m", "method")),
+		URLFocus:       key.NewBinding(key.WithKeys("ctrl+l"), key.WithHelp("ctrl+l", "url")),
+		ResponseFocus:  key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "response")),
+		ExternalEditor: key.NewBinding(key.WithKeys("alt+e", "ctrl+o"), key.WithHelp("alt+e/ctrl+o", "external editor")),
+		Execute:        key.NewBinding(key.WithKeys("ctrl+enter"), key.WithHelp("ctrl+enter", "execute request")),
+		Yank:           key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "yank")),
 
 		TabBody:    key.NewBinding(key.WithKeys("1"), key.WithHelp("1", "body tab")),
 		TabParams:  key.NewBinding(key.WithKeys("2"), key.WithHelp("2", "params tab")),
@@ -80,6 +84,8 @@ func (k *RequestKeys) GetKeybinds() []KeyInfo {
 		{Key: "ctrl+l", Help: "focus url"},
 		{Key: "4", Help: "focus response"},
 		{Key: "y", Help: "yank focused value"},
+		{Key: "alt+e/ctrl+o", Help: "external editor"},
+		{Key: "ctrl+enter", Help: "execute request"},
 		{Key: "1", Help: "body tab"},
 		{Key: "2", Help: "params tab"},
 		{Key: "3", Help: "headers tab"},
