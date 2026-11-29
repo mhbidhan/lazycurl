@@ -88,6 +88,8 @@ sections are focusable and display request data.
 | `1` / `2` / `3`                | body / params / headers tab                     |
 | `[` / `]`                      | previous / next tab                             |
 | `y`                            | yank focused URL, body, or response             |
+| `ctrl+enter`                   | execute the focused request                     |
+| `ctrl+c`                       | cancel an in-flight request                     |
 | `esc`                          | clear or close request                          |
 | `?`                            | keybinds popup                                  |
 
