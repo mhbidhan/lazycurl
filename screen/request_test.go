@@ -1,6 +1,9 @@
 package screen
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -104,8 +107,8 @@ func TestRequestMethodPicker(t *testing.T) {
 	if s.pm.IsOpen() {
 		t.Fatal("method picker did not close")
 	}
-	if s.request.Method != "PUT" {
-		t.Fatalf("method = %q, want PUT", s.request.Method)
+	if s.effective("method") != "PUT" {
+		t.Fatalf("method = %q, want PUT", s.effective("method"))
 	}
 }
 
@@ -139,5 +142,166 @@ func TestExplorerOpenRequestMessage(t *testing.T) {
 	}
 	if open.Collection.ID != coll.ID || open.Node.ID != reqNode.ID {
 		t.Fatalf("open = %+v", open)
+	}
+}
+
+func TestRequestEffectiveAndDirty(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	if s.effective("url") == "" {
+		t.Fatal("effective url empty")
+	}
+	s.temp["url"] = "temp-url"
+	if s.effective("url") != "temp-url" {
+		t.Fatal("temp not preferred")
+	}
+	if !s.isDirty() {
+		t.Fatal("not dirty")
+	}
+	delete(s.temp, "url")
+	if s.isDirty() {
+		t.Fatal("dirty after delete")
+	}
+}
+
+func TestRequestEditMode(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionURL)
+	s.Update(tea.KeyMsg{Type: tea.KeyCtrlM})
+	if s.mode != modeEdit || s.editField != "url" {
+		t.Fatalf("mode=%d field=%q", s.mode, s.editField)
+	}
+	s.Update(keyMsg("x"))
+	if s.temp["url"] != s.urlInput.Value() {
+		t.Fatal("temp not updated")
+	}
+	s.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if s.mode != modeNormal {
+		t.Fatal("not normal")
+	}
+	if s.temp["url"] == "" {
+		t.Fatal("temp cleared")
+	}
+}
+
+func TestRequestCommandBar(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.Update(keyMsg(":"))
+	if s.mode != modeCommand {
+		t.Fatal("command mode not open")
+	}
+	s.Update(keyMsg("w"))
+	if s.command != "w" {
+		t.Fatalf("command=%q", s.command)
+	}
+	s.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	if s.command != "" {
+		t.Fatalf("command=%q", s.command)
+	}
+	s.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if s.mode != modeNormal {
+		t.Fatal("not closed")
+	}
+}
+
+func TestRequestExternalEditorTempFile(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionURL)
+	cmd := s.startExternalEditor("url")
+	if cmd == nil {
+		t.Fatal("no cmd")
+	}
+	if s.editorPath == "" {
+		t.Fatal("no path")
+	}
+	info, err := os.Stat(s.editorPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Fatalf("perm=%v", info.Mode().Perm())
+	}
+	data, _ := os.ReadFile(s.editorPath)
+	if string(data) != s.request.URL {
+		t.Fatalf("content=%q", string(data))
+	}
+	os.Remove(s.editorPath)
+}
+
+func TestRequestBuildValidation(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.request.Method = ""
+	s.request.URL = ""
+	if _, err := s.buildRequest(); err == nil {
+		t.Fatal("invalid request did not fail")
+	}
+	s.request.Method = "GET"
+	s.request.URL = "https://example.com"
+	req, err := s.buildRequest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Method != "GET" {
+		t.Fatalf("method=%q", req.Method)
+	}
+}
+
+func TestRequestExecutionSuccess(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Test", "yes")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte("hello"))
+	}))
+	defer server.Close()
+
+	s, _, _ := newRequestScreen(t)
+	s.request.Method = "GET"
+	s.request.URL = server.URL
+	cmd := s.executeRequest()
+	if cmd == nil {
+		t.Fatal("no command")
+	}
+	msg := cmd()
+	finished, ok := msg.(RequestFinishedMsg)
+	if !ok {
+		t.Fatalf("msg=%T", msg)
+	}
+	s.Update(msg)
+	if finished.Err != nil {
+		t.Fatal(finished.Err)
+	}
+	if s.response == nil || s.response.StatusCode != http.StatusCreated {
+		t.Fatalf("response=%+v", s.response)
+	}
+	if s.response.Body != "hello" {
+		t.Fatalf("body=%q", s.response.Body)
+	}
+	if s.response.Headers["X-Test"] != "yes" {
+		t.Fatalf("headers=%v", s.response.Headers)
+	}
+}
+
+func TestRequestExecutionDuplicatePrevented(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.running = true
+	if cmd := s.executeRequest(); cmd != nil {
+		t.Fatal("duplicate send was not prevented")
+	}
+}
+
+func TestRequestResponseViewport(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.response = &ExecutionResponse{StatusCode: 200, Body: "line1\nline2\nline3"}
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionResponse)
+	s.View()
+	s.Update(keyMsg("j"))
+	s.Update(keyMsg("k"))
+	s.Update(keyMsg("g"))
+	s.Update(keyMsg("G"))
+	if s.responseViewport.View() == "" {
+		t.Fatal("viewport empty")
 	}
 }
