@@ -74,21 +74,22 @@ Opening a request with `enter` opens a split view: the collection explorer keeps
 30% of the width and the request panel takes the remaining 70%. The request
 panel shows method, URL, tabs, the active tab content, and the response. Tab
 content and response render side by side when the panel is wide enough,
-otherwise they stack. Editing text values is out of scope for this phase; sections
-are focusable and display request data.
+otherwise they stack. Editing text values is out of scope for this phase;
+sections are focusable and display request data.
 
-| Key | Action |
-|---|---|
-| `tab` / `shift+tab` | next / previous focusable section |
-| `ctrl+w` then `h` / `l` | switch focus between explorer and request panel |
-| `ctrl+m` | open method picker |
-| `ctrl+l` | focus URL |
-| `ctrl+b` / `ctrl+p` / `ctrl+g` | focus body / params / headers |
-| `ctrl+r` | focus response |
-| `1` / `2` / `3` | body / params / headers tab |
-| `[` / `]` | previous / next tab |
-| `esc` | return to the explorer |
-| `?` | keybinds popup |
+| Key                            | Action                                          |
+| ------------------------------ | ----------------------------------------------- |
+| `tab` / `j`                    | next focusable section                          |
+| `shift+tab` / `k`              | previous focusable section                      |
+| `q`                            | switch to collection pane, or home if no request |
+| `ctrl+m`                       | focus method; `enter` opens method picker       |
+| `ctrl+l`                       | focus URL                                       |
+| `4`                            | focus response                                  |
+| `1` / `2` / `3`                | body / params / headers tab                     |
+| `[` / `]`                      | previous / next tab                             |
+| `y`                            | yank focused URL, body, or response             |
+| `esc`                          | clear or close request                          |
+| `?`                            | keybinds popup                                  |
 
 ## Develop
 
