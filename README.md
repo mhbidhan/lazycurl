@@ -68,6 +68,28 @@ the result stays visible. Cycles and moves into requests are rejected and shown
 on the status line; a rejected paste keeps the mark so the target can be changed
 without re-marking.
 
+## Request panel
+
+Opening a request with `enter` opens a split view: the collection explorer keeps
+30% of the width and the request panel takes the remaining 70%. The request
+panel shows method, URL, tabs, the active tab content, and the response. Tab
+content and response render side by side when the panel is wide enough,
+otherwise they stack. Editing text values is out of scope for this phase; sections
+are focusable and display request data.
+
+| Key | Action |
+|---|---|
+| `tab` / `shift+tab` | next / previous focusable section |
+| `ctrl+w` then `h` / `l` | switch focus between explorer and request panel |
+| `ctrl+m` | open method picker |
+| `ctrl+l` | focus URL |
+| `ctrl+b` / `ctrl+p` / `ctrl+g` | focus body / params / headers |
+| `ctrl+r` | focus response |
+| `1` / `2` / `3` | body / params / headers tab |
+| `[` / `]` | previous / next tab |
+| `esc` | return to the explorer |
+| `?` | keybinds popup |
+
 ## Develop
 
 - `go build ./...` — build every package.
