@@ -31,6 +31,7 @@ type RequestScreen struct {
 
 	explorerWidth int
 	requestWidth  int
+	paneHeight    int
 
 	explorer *ExplorerScreen
 	focus    *FocusManager
@@ -52,6 +53,7 @@ func NewRequestScreen(db *gorm.DB, coll store.Collection, node store.Node, w, h 
 
 	keys := keybind.NewRequestKeys()
 	explorer := NewExplorerScreen(db, coll, w, h)
+	explorer.SetShowHelp(false)
 	explorer.FocusNode(node.ID)
 
 	pm := chrome.NewPopupManager()
@@ -85,8 +87,9 @@ func (s *RequestScreen) SetSize(w, h int) {
 	s.width, s.height = max(w, 1), max(h, 1)
 	s.explorerWidth = max(s.width*30/100, 1)
 	s.requestWidth = max(s.width-s.explorerWidth-1, 1)
+	s.paneHeight = max(s.height-1, 1)
 
-	s.explorer.SetSize(s.explorerWidth, s.height)
+	s.explorer.SetSize(s.explorerWidth, s.paneHeight)
 
 	contentW, contentH := ui.PopupContentSize(s.width, s.height, 40, 12)
 	s.pm.SetSize(contentW, contentH)
@@ -111,7 +114,7 @@ func (s *RequestScreen) Init() tea.Cmd { return nil }
 func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
 		s.SetSize(size.Width, size.Height)
-		s.explorer.SetSize(s.explorerWidth, s.height)
+		s.explorer.SetSize(s.explorerWidth, s.paneHeight)
 		return s, nil
 	}
 
@@ -301,18 +304,28 @@ func (s *RequestScreen) View() string {
 		return overlay(s.width, s.height, m.View())
 	}
 
-	divider := strings.Repeat("│\n", max(s.height-1, 0)) + "│"
+	divider := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render(
+		strings.Repeat("│\n", max(s.paneHeight-1, 0)) + "│",
+	)
 	content := lipgloss.JoinHorizontal(
 		lipgloss.Top,
 		s.explorer.View(),
 		divider,
 		s.renderPanel(),
 	)
-	return fillScreen(s.width, s.height, content)
+
+	var help string
+	if s.focus.RequestFocused() {
+		help = s.keybind.ShortHelp()
+	} else {
+		help = s.explorer.keybind.ShortHelp()
+	}
+	helpLine := lipgloss.NewStyle().Width(s.width).Render(help)
+	return fillScreen(s.width, s.height, lipgloss.JoinVertical(lipgloss.Top, content, helpLine))
 }
 
 func (s *RequestScreen) renderPanel() string {
-	w, h := s.requestWidth, s.height
+	w, h := s.requestWidth, s.paneHeight
 
 	if s.node.ID == 0 {
 		return lipgloss.NewStyle().

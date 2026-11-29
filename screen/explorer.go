@@ -62,6 +62,8 @@ type ExplorerScreen struct {
 	pm      *chrome.PopupManager
 	input   textinput.Model
 
+	showHelp bool
+
 	state   explorerState
 	err     error
 	message string
@@ -90,6 +92,7 @@ func NewExplorerScreen(db *gorm.DB, coll store.Collection, w, h int) *ExplorerSc
 		tree:       newExplorerTree(max(w, 1), max(h, 1)),
 		pm:         chrome.NewPopupManager(),
 		input:      newExplorerSearchInput(),
+		showHelp:   true,
 	}
 	s.tree.setTitle("Collection: " + coll.Name)
 	s.tree.setRootName(coll.Name)
@@ -117,6 +120,11 @@ func (s *ExplorerScreen) SetSize(w, h int) {
 // FocusNode moves the tree cursor to the node with the given id.
 func (s *ExplorerScreen) FocusNode(id uint) {
 	s.tree.selectID(id)
+}
+
+// SetShowHelp controls whether the explorer renders its own help line.
+func (s *ExplorerScreen) SetShowHelp(show bool) {
+	s.showHelp = show
 }
 
 // reload re-reads the collection's nodes and redraws the tree. Every edit ends
@@ -270,13 +278,12 @@ func (s *ExplorerScreen) View() string {
 		return overlay(s.width, s.height, m.View())
 	}
 
-	content := lipgloss.JoinVertical(
-		lipgloss.Top,
-		s.tree.view(),
-		s.searchView(),
-		s.keybind.ShortHelp(),
-		s.statusView(),
-	)
+	parts := []string{s.tree.view(), s.searchView()}
+	if s.showHelp {
+		parts = append(parts, s.keybind.ShortHelp())
+	}
+	parts = append(parts, s.statusView())
+	content := lipgloss.JoinVertical(lipgloss.Top, parts...)
 	return fillScreen(s.width, s.height, content)
 }
 
