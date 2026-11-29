@@ -1,6 +1,8 @@
 package screen
 
 import (
+	"errors"
+	"os/exec"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -38,8 +40,8 @@ type RequestScreen struct {
 	keybind  *keybind.RequestKeys
 	pm       *chrome.PopupManager
 
-	pendingCtrlW bool
-	err          error
+	err     error
+	message string
 }
 
 // NewRequestScreen builds the request workspace for a collection node.
@@ -157,46 +159,56 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	kb := s.keybind
 
-	// Pane switching chord: ctrl+w then h/l.
-	if key.Matches(keyMsg, kb.SwitchPane) {
-		s.pendingCtrlW = true
-		return s, nil
-	}
-	if s.pendingCtrlW {
-		s.pendingCtrlW = false
-		if key.Matches(keyMsg, key.NewBinding(key.WithKeys("h", "left"))) {
-			s.focus.SetPane(PaneExplorer)
-			return s, nil
+	// ctrl+m is reported as KeyCtrlM by Bubble Tea, but its string form is
+	// "enter", so match the key type directly. In the explorer this opens the
+	// selected request; in the request panel it focuses or activates the
+	// method picker.
+	if keyMsg.Type == tea.KeyCtrlM {
+		if s.focus.ExplorerFocused() {
+			model, cmd := s.explorer.Update(msg)
+			s.explorer = model.(*ExplorerScreen)
+			return s, wrapCmd(cmd, s.convertBack)
 		}
-		if key.Matches(keyMsg, key.NewBinding(key.WithKeys("l", "right"))) {
-			s.focus.SetPane(PaneRequest)
+		if s.focus.Section == SectionMethod {
+			s.pm.Open(requestMethodPopup)
+		} else {
 			s.focus.SetSection(SectionMethod)
-			return s, nil
 		}
+		return s, nil
 	}
 
-	// ctrl+m is reported as KeyCtrlM by Bubble Tea, but its string form is
-	// "enter", so match the key type directly. Only open the picker from the
-	// request panel's method section; a bare enter in the explorer must open
-	// the selected request instead.
-	if keyMsg.Type == tea.KeyCtrlM && s.focus.RequestFocused() && s.focus.Section == SectionMethod {
-		s.pm.Open(requestMethodPopup)
-		return s, nil
-	}
+	s.message = ""
 
 	switch {
 	case key.Matches(keyMsg, kb.Help):
 		s.pm.Open(requestHelpPopup)
 		return s, nil
 	case key.Matches(keyMsg, kb.NextFocus):
-		s.focus.Next()
-		return s, nil
+		if s.focus.RequestFocused() {
+			s.focus.Next()
+			return s, nil
+		}
+		model, cmd := s.explorer.Update(msg)
+		s.explorer = model.(*ExplorerScreen)
+		return s, wrapCmd(cmd, s.convertBack)
 	case key.Matches(keyMsg, kb.PrevFocus):
-		s.focus.Prev()
-		return s, nil
+		if s.focus.RequestFocused() {
+			s.focus.Prev()
+			return s, nil
+		}
+		model, cmd := s.explorer.Update(msg)
+		s.explorer = model.(*ExplorerScreen)
+		return s, wrapCmd(cmd, s.convertBack)
 	case key.Matches(keyMsg, kb.Escape) || keyMsg.String() == "q":
 		isQ := keyMsg.String() == "q"
-		if s.focus.RequestFocused() && !isQ {
+		if isQ {
+			if s.focus.RequestFocused() && s.node.ID != 0 {
+				s.focus.SetPane(PaneExplorer)
+				return s, nil
+			}
+			return s, func() tea.Msg { return BackToHomeMsg{} }
+		}
+		if s.focus.RequestFocused() {
 			if s.node.ID != 0 {
 				s.node = store.Node{}
 				s.request = store.Request{}
@@ -208,30 +220,39 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case key.Matches(keyMsg, kb.MethodFocus):
 		s.focus.SetPane(PaneRequest)
 		s.focus.SetSection(SectionMethod)
-		s.pm.Open(requestMethodPopup)
 		return s, nil
 	case key.Matches(keyMsg, kb.URLFocus):
 		s.focus.SetPane(PaneRequest)
 		s.focus.SetSection(SectionURL)
 		return s, nil
-	case key.Matches(keyMsg, kb.BodyFocus):
-		s.focus.SetPane(PaneRequest)
-		s.focus.SetSection(SectionContent)
-		s.focus.SetTab(TabBody)
-		return s, nil
-	case key.Matches(keyMsg, kb.ParamsFocus):
-		s.focus.SetPane(PaneRequest)
-		s.focus.SetSection(SectionContent)
-		s.focus.SetTab(TabParams)
-		return s, nil
-	case key.Matches(keyMsg, kb.HeadersFocus):
-		s.focus.SetPane(PaneRequest)
-		s.focus.SetSection(SectionContent)
-		s.focus.SetTab(TabHeaders)
-		return s, nil
 	case key.Matches(keyMsg, kb.ResponseFocus):
 		s.focus.SetPane(PaneRequest)
 		s.focus.SetSection(SectionResponse)
+		return s, nil
+	case key.Matches(keyMsg, kb.Yank):
+		if !s.focus.RequestFocused() {
+			return s, nil
+		}
+		text := ""
+		switch s.focus.Section {
+		case SectionURL:
+			text = s.request.URL
+		case SectionContent:
+			if s.focus.Tab == TabBody {
+				text = s.request.Body
+			}
+		case SectionResponse:
+			text = "No response yet."
+		}
+		if text == "" {
+			s.message = "Nothing to copy"
+			return s, nil
+		}
+		if err := copyToClipboard(text); err != nil {
+			s.message = "Clipboard unavailable"
+			return s, nil
+		}
+		s.message = "Copied to clipboard"
 		return s, nil
 	case key.Matches(keyMsg, kb.TabBody):
 		if s.focus.RequestFocused() {
@@ -319,6 +340,9 @@ func (s *RequestScreen) View() string {
 		help = s.keybind.ShortHelp()
 	} else {
 		help = s.explorer.keybind.ShortHelp()
+	}
+	if s.message != "" {
+		help = s.message + "  " + help
 	}
 	helpLine := lipgloss.NewStyle().Width(s.width).Render(help)
 	return fillScreen(s.width, s.height, lipgloss.JoinVertical(lipgloss.Top, content, helpLine))
@@ -414,4 +438,25 @@ func (s *RequestScreen) tabContent() string {
 		return s.request.Headers
 	}
 	return ""
+}
+
+func copyToClipboard(text string) error {
+	for _, spec := range []struct {
+		name string
+		args []string
+	}{
+		{"wl-copy", nil},
+		{"xclip", []string{"-selection", "clipboard"}},
+		{"xsel", []string{"--clipboard", "--input"}},
+		{"pbcopy", nil},
+	} {
+		path, err := exec.LookPath(spec.name)
+		if err != nil {
+			continue
+		}
+		cmd := exec.Command(path, spec.args...)
+		cmd.Stdin = strings.NewReader(text)
+		return cmd.Run()
+	}
+	return errors.New("no clipboard tool")
 }

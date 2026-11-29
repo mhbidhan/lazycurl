@@ -9,19 +9,16 @@ import (
 type RequestKeys struct {
 	helpModel help.Model
 
-	Help       key.Binding
-	NextFocus  key.Binding
-	PrevFocus  key.Binding
-	SwitchPane key.Binding
-	Escape     key.Binding
-	Cancel     key.Binding
+	Help      key.Binding
+	NextFocus key.Binding
+	PrevFocus key.Binding
+	Escape    key.Binding
+	Cancel    key.Binding
 
 	MethodFocus   key.Binding
 	URLFocus      key.Binding
-	BodyFocus     key.Binding
-	ParamsFocus   key.Binding
-	HeadersFocus  key.Binding
 	ResponseFocus key.Binding
+	Yank          key.Binding
 
 	TabBody    key.Binding
 	TabParams  key.Binding
@@ -43,19 +40,16 @@ func NewRequestKeys() *RequestKeys {
 	return &RequestKeys{
 		helpModel: help.New(),
 
-		Help:       key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "keybinds")),
-		NextFocus:  key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "next focus")),
-		PrevFocus:  key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "previous focus")),
-		SwitchPane: key.NewBinding(key.WithKeys("ctrl+w"), key.WithHelp("ctrl+w", "switch pane")),
-		Escape:     key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back")),
-		Cancel:     key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "cancel")),
+		Help:      key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "keybinds")),
+		NextFocus: key.NewBinding(key.WithKeys("tab", "j"), key.WithHelp("tab/j", "next focus")),
+		PrevFocus: key.NewBinding(key.WithKeys("shift+tab", "k"), key.WithHelp("shift+tab/k", "previous focus")),
+		Escape:    key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back")),
+		Cancel:    key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "cancel")),
 
 		MethodFocus:   key.NewBinding(key.WithKeys("ctrl+m"), key.WithHelp("ctrl+m", "method")),
 		URLFocus:      key.NewBinding(key.WithKeys("ctrl+l"), key.WithHelp("ctrl+l", "url")),
-		BodyFocus:     key.NewBinding(key.WithKeys("ctrl+b"), key.WithHelp("ctrl+b", "body")),
-		ParamsFocus:   key.NewBinding(key.WithKeys("ctrl+p"), key.WithHelp("ctrl+p", "params")),
-		HeadersFocus:  key.NewBinding(key.WithKeys("ctrl+g"), key.WithHelp("ctrl+g", "headers")),
-		ResponseFocus: key.NewBinding(key.WithKeys("ctrl+r"), key.WithHelp("ctrl+r", "response")),
+		ResponseFocus: key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "response")),
+		Yank:          key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "yank")),
 
 		TabBody:    key.NewBinding(key.WithKeys("1"), key.WithHelp("1", "body tab")),
 		TabParams:  key.NewBinding(key.WithKeys("2"), key.WithHelp("2", "params tab")),
@@ -77,17 +71,15 @@ func (k *RequestKeys) ShortHelp() string {
 func (k *RequestKeys) GetKeybinds() []KeyInfo {
 	return []KeyInfo{
 		{Key: "?", Help: "keybinds"},
-		{Key: "tab", Help: "next focusable section"},
-		{Key: "shift+tab", Help: "previous focusable section"},
-		{Key: "ctrl+w", Help: "switch pane (then h/l)"},
-		{Key: "esc", Help: "back to explorer"},
+		{Key: "tab/j", Help: "next focusable section"},
+		{Key: "shift+tab/k", Help: "previous focusable section"},
+		{Key: "esc", Help: "back/clear request"},
+		{Key: "q", Help: "switch to collection or home"},
 		{Key: "ctrl+c", Help: "cancel in-flight request"},
-		{Key: "ctrl+m", Help: "open method picker"},
+		{Key: "ctrl+m", Help: "focus method"},
 		{Key: "ctrl+l", Help: "focus url"},
-		{Key: "ctrl+b", Help: "focus body"},
-		{Key: "ctrl+p", Help: "focus params"},
-		{Key: "ctrl+g", Help: "focus headers"},
-		{Key: "ctrl+r", Help: "focus response"},
+		{Key: "4", Help: "focus response"},
+		{Key: "y", Help: "yank focused value"},
 		{Key: "1", Help: "body tab"},
 		{Key: "2", Help: "params tab"},
 		{Key: "3", Help: "headers tab"},
