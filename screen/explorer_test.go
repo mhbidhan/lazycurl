@@ -378,7 +378,10 @@ func TestExplorerCopyPaste(t *testing.T) {
 	s, coll := newExplorer(t)
 	source := addNode(t, s, coll, nil, "source", store.NodeTypeDirectory)
 	req := addNode(t, s, coll, &source.ID, "call", store.NodeTypeRequest)
-	if err := s.db.Model(&store.Node{}).Where("id = ?", req.ID).Updates(map[string]any{
+	if req.RequestID == nil {
+		t.Fatal("request node has no request")
+	}
+	if err := s.db.Model(&store.Request{}).Where("id = ?", *req.RequestID).Updates(map[string]any{
 		"method": "POST", "url": "https://example.com",
 	}).Error; err != nil {
 		t.Fatal(err)
@@ -415,8 +418,15 @@ func TestExplorerCopyPaste(t *testing.T) {
 	if clone.ID == 0 || clone.ParentID == nil || *clone.ParentID != target.ID {
 		t.Fatalf("copy = %+v", clone)
 	}
-	if clone.Method != "POST" || clone.URL != "https://example.com" {
-		t.Fatalf("copy lost request fields: %+v", clone)
+	if clone.RequestID == nil {
+		t.Fatal("copy lost request link")
+	}
+	clonedReq, err := store.GetRequest(s.db, *clone.RequestID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if clonedReq.Method != "POST" || clonedReq.URL != "https://example.com" {
+		t.Fatalf("copy lost request fields: %+v", clonedReq)
 	}
 	original, _ := store.GetNode(s.db, req.ID)
 	if original.ParentID == nil || *original.ParentID != source.ID {
@@ -648,11 +658,11 @@ func TestRootSwitchesScreens(t *testing.T) {
 	root.SetSize(80, 24)
 
 	root.Update(chrome.OpenCollectionMsg{Collection: *coll})
-	if root.explorer == nil || root.current != root.explorer {
-		t.Fatal("open collection did not switch to the explorer")
+	if root.request == nil || root.current != root.request {
+		t.Fatal("open collection did not switch to the request workspace")
 	}
 	if !strings.Contains(root.View(), "Collection: work") {
-		t.Fatalf("explorer view = %q", root.View())
+		t.Fatalf("workspace view = %q", root.View())
 	}
 
 	// Resizing while in the explorer must also reach the inactive home screen.
