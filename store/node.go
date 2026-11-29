@@ -296,7 +296,7 @@ func copySubtree(db *gorm.DB, source Node, parentID *uint, pos int, children map
 		if err != nil {
 			return Node{}, err
 		}
-		copied := original
+		copied := *original
 		copied.Model = gorm.Model{}
 		if err := db.Create(&copied).Error; err != nil {
 			return Node{}, err

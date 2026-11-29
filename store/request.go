@@ -33,10 +33,13 @@ func SaveRequest(db *gorm.DB, req *Request) error {
 }
 
 // GetRequest returns one live request by id.
-func GetRequest(db *gorm.DB, id uint) (Request, error) {
+func GetRequest(db *gorm.DB, id uint) (*Request, error) {
 	var req Request
 	err := db.First(&req, id).Error
-	return req, err
+	if err != nil {
+		return nil, err
+	}
+	return &req, nil
 }
 
 // DeleteRequest removes a request by id.
