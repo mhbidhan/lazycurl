@@ -20,9 +20,9 @@ func InitDB() *gorm.DB {
 		log.Fatal("Failed to connect database:", err)
 	}
 
-	// Schema migrations. Nodes migrate after collections so the self-
-	// referential and collection foreign keys have a target table.
-	if err := db.AutoMigrate(&Collection{}, &Node{}); err != nil {
+	// Schema migrations. Requests migrate before nodes so request foreign keys
+	// have a target table; nodes migrate after collections for the same reason.
+	if err := db.AutoMigrate(&Collection{}, &Request{}, &Node{}); err != nil {
 		log.Fatal("Failed to migrate database:", err)
 	}
 

@@ -16,9 +16,8 @@ const (
 	NodeTypeRequest   NodeType = "request"
 )
 
-// Node is one entry in a collection's tree. Request-only fields stay empty on
-// directories, but live on the same row so a node never loses its type-specific
-// data when it moves around the tree.
+// Node is one entry in a collection's tree. Request-specific data lives in a
+// separate Request row referenced by RequestID.
 type Node struct {
 	gorm.Model
 
@@ -28,32 +27,21 @@ type Node struct {
 	CollectionID uint
 	ParentID     *uint
 	Position     int
+	RequestID    *uint
 
-	// Request-only fields. Empty/ignored for directories.
-	Method     string
-	URL        string
-	Headers    string // JSON-encoded map[string]string
-	Query      string // JSON-encoded map[string]string
-	Body       string
-	BodyType   string
-	AuthType   string
-	AuthConfig string // JSON-encoded auth configuration
+	Request *Request `gorm:"foreignKey:RequestID"`
 
 	Children []Node `gorm:"foreignKey:ParentID"`
 }
 
-// NewNode builds a node ready to save. New requests start with GET so a method
-// label is always available to the tree view.
+// NewNode builds a node ready to save. Request-specific defaults are created
+// when the node is persisted by CreateNode.
 func NewNode(name string, typ NodeType, collectionID uint) *Node {
-	n := &Node{
+	return &Node{
 		Type:         typ,
 		Name:         name,
 		CollectionID: collectionID,
 	}
-	if typ == NodeTypeRequest {
-		n.Method = "GET"
-	}
-	return n
 }
 
 // TableName names the table GORM maps nodes to.
@@ -72,7 +60,7 @@ func GetNode(db *gorm.DB, id uint) (Node, error) {
 // construction groups them by ParentID; the flat result keeps loading simple.
 func GetNodes(db *gorm.DB, collectionID uint) ([]Node, error) {
 	var nodes []Node
-	err := db.Where("collection_id = ?", collectionID).Order("position asc, id asc").Find(&nodes).Error
+	err := db.Preload("Request").Where("collection_id = ?", collectionID).Order("position asc, id asc").Find(&nodes).Error
 	return nodes, err
 }
 
@@ -115,6 +103,14 @@ func CreateNode(db *gorm.DB, collectionID uint, parentID *uint, afterID uint, na
 	node.Position = pos
 
 	err = db.Transaction(func(tx *gorm.DB) error {
+		if typ == NodeTypeRequest {
+			req := NewRequest("")
+			if err := tx.Create(req).Error; err != nil {
+				return err
+			}
+			node.RequestID = &req.ID
+			node.Request = req
+		}
 		if err := shiftPositions(tx, collectionID, parentID, pos); err != nil {
 			return err
 		}
@@ -145,7 +141,23 @@ func DeleteNode(db *gorm.DB, id uint) error {
 	}
 	ids := append([]uint{id}, descendantIDs(nodes, id)...)
 
+	idSet := make(map[uint]bool, len(ids))
+	for _, deletedID := range ids {
+		idSet[deletedID] = true
+	}
+	var requestIDs []uint
+	for _, n := range nodes {
+		if idSet[n.ID] && n.RequestID != nil {
+			requestIDs = append(requestIDs, *n.RequestID)
+		}
+	}
+
 	return db.Transaction(func(tx *gorm.DB) error {
+		if len(requestIDs) > 0 {
+			if err := tx.Where("id IN ?", requestIDs).Delete(&Request{}).Error; err != nil {
+				return err
+			}
+		}
 		if err := tx.Where("id IN ?", ids).Delete(&Node{}).Error; err != nil {
 			return err
 		}
@@ -276,6 +288,22 @@ func copySubtree(db *gorm.DB, source Node, parentID *uint, pos int, children map
 	clone.ParentID = parentID
 	clone.Position = pos
 	clone.Children = nil
+	clone.Request = nil
+	clone.RequestID = nil
+
+	if source.RequestID != nil {
+		original, err := GetRequest(db, *source.RequestID)
+		if err != nil {
+			return Node{}, err
+		}
+		copied := original
+		copied.Model = gorm.Model{}
+		if err := db.Create(&copied).Error; err != nil {
+			return Node{}, err
+		}
+		clone.RequestID = &copied.ID
+		clone.Request = &copied
+	}
 
 	if err := db.Create(&clone).Error; err != nil {
 		return Node{}, err

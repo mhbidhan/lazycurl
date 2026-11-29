@@ -7,11 +7,11 @@ import (
 
 func TestNewNodeDefaults(t *testing.T) {
 	dir := NewNode("folder", NodeTypeDirectory, 1)
-	if dir.Type != NodeTypeDirectory || dir.Method != "" || dir.ParentID != nil {
+	if dir.Type != NodeTypeDirectory || dir.RequestID != nil || dir.ParentID != nil {
 		t.Fatalf("directory defaults = %+v", dir)
 	}
 	req := NewNode("call", NodeTypeRequest, 1)
-	if req.Type != NodeTypeRequest || req.Method != "GET" {
+	if req.Type != NodeTypeRequest || req.RequestID != nil {
 		t.Fatalf("request defaults = %+v", req)
 	}
 	if req.TableName() != "nodes" {
@@ -302,7 +302,10 @@ func TestCopyNode(t *testing.T) {
 	sourceDir, _ := CreateNode(db, coll.ID, nil, 0, "source", NodeTypeDirectory)
 	targetDir, _ := CreateNode(db, coll.ID, nil, 0, "target", NodeTypeDirectory)
 	request, _ := CreateNode(db, coll.ID, &sourceDir.ID, 0, "call", NodeTypeRequest)
-	if err := db.Model(&Node{}).Where("id = ?", request.ID).Updates(map[string]any{
+	if request.RequestID == nil {
+		t.Fatal("request node has no request")
+	}
+	if err := db.Model(&Request{}).Where("id = ?", *request.RequestID).Updates(map[string]any{
 		"method": "POST", "url": "https://example.com", "headers": `{"X":"y"}`,
 	}).Error; err != nil {
 		t.Fatal(err)
@@ -316,8 +319,15 @@ func TestCopyNode(t *testing.T) {
 	if copied.ID == request.ID || copied.ParentID == nil || *copied.ParentID != targetDir.ID {
 		t.Fatalf("copy = %+v", copied)
 	}
-	if copied.Method != "POST" || copied.URL != "https://example.com" || copied.Headers != `{"X":"y"}` {
-		t.Fatalf("copy lost request fields: %+v", copied)
+	if copied.RequestID == nil {
+		t.Fatal("copy lost request link")
+	}
+	copiedReq, err := GetRequest(db, *copied.RequestID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if copiedReq.Method != "POST" || copiedReq.URL != "https://example.com" || copiedReq.Headers != `{"X":"y"}` {
+		t.Fatalf("copy lost request fields: %+v", copiedReq)
 	}
 	original, _ := GetNode(db, request.ID)
 	if original.ParentID == nil || *original.ParentID != sourceDir.ID {
@@ -384,4 +394,97 @@ func nodeNames(nodes []Node) []string {
 		names = append(names, n.Name)
 	}
 	return names
+}
+
+func TestPhase1RequestModelPersistence(t *testing.T) {
+	db := testDB(t)
+	req := NewRequest("POST")
+	req.URL = "https://example.com"
+	req.Headers = `{"X":"y"}`
+	req.Query = `{"q":"1"}`
+	req.Body = "body"
+	if err := SaveRequest(db, req); err != nil {
+		t.Fatal(err)
+	}
+	if req.ID == 0 {
+		t.Fatal("request was not assigned an ID")
+	}
+
+	got, err := GetRequest(db, req.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Method != "POST" || got.URL != "https://example.com" || got.Headers != `{"X":"y"}` || got.Query != `{"q":"1"}` || got.Body != "body" {
+		t.Fatalf("request = %+v", got)
+	}
+}
+
+func TestPhase1NodeRequestRelationship(t *testing.T) {
+	db := testDB(t)
+	coll := NewCollection("work")
+	if err := SaveCollection(db, coll); err != nil {
+		t.Fatal(err)
+	}
+
+	node, err := CreateNode(db, coll.ID, nil, 0, "call", NodeTypeRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if node.RequestID == nil {
+		t.Fatal("request node has no RequestID")
+	}
+	req, err := GetRequest(db, *node.RequestID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Method != "GET" {
+		t.Fatalf("request method = %q, want GET", req.Method)
+	}
+
+	loaded, err := GetNode(db, node.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.RequestID == nil || *loaded.RequestID != *node.RequestID {
+		t.Fatalf("loaded RequestID = %v, want %v", loaded.RequestID, node.RequestID)
+	}
+
+	if err := DeleteNode(db, node.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetRequest(db, *node.RequestID); err == nil {
+		t.Fatal("request survived node deletion")
+	}
+}
+
+func TestPhase1CopyNodeCreatesDistinctRequest(t *testing.T) {
+	db := testDB(t)
+	coll := NewCollection("work")
+	if err := SaveCollection(db, coll); err != nil {
+		t.Fatal(err)
+	}
+	sourceDir, _ := CreateNode(db, coll.ID, nil, 0, "source", NodeTypeDirectory)
+	targetDir, _ := CreateNode(db, coll.ID, nil, 0, "target", NodeTypeDirectory)
+	request, _ := CreateNode(db, coll.ID, &sourceDir.ID, 0, "call", NodeTypeRequest)
+	if request.RequestID == nil {
+		t.Fatal("request node has no request")
+	}
+	if err := db.Model(&Request{}).Where("id = ?", *request.RequestID).Update("method", "POST").Error; err != nil {
+		t.Fatal(err)
+	}
+
+	copied, err := CopyNode(db, request.ID, &targetDir.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if copied.RequestID == nil || *copied.RequestID == *request.RequestID {
+		t.Fatalf("copy request ID = %v, original = %v", copied.RequestID, request.RequestID)
+	}
+	copiedReq, err := GetRequest(db, *copied.RequestID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if copiedReq.Method != "POST" {
+		t.Fatalf("copied request method = %q, want POST", copiedReq.Method)
+	}
 }
