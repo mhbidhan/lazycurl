@@ -1,8 +1,7 @@
-# lazycurl
+# LazyCurl
 
 A Go TUI that aims to be a Postman/Insomnia-like client while keeping vim-style
 navigation. The product goal, coding guidelines and guardrails are in
-[`.ai/system-prompt.md`](.ai/system-prompt.md); agent-specific context is in
 [`AGENTS.md`](AGENTS.md).
 
 ## Current features
@@ -23,39 +22,44 @@ today.
 
 ## Keys
 
-| Key | Action |
-|---|---|
-| `?` | keybinds popup |
-| `c` | collections popup |
-| `q` / `ctrl+c` | quit (home screen only) |
-| `j` / `down`, `k` / `up` | move the collection cursor |
-| `/` | filter collections (`enter` keeps the filter, `esc` clears it) |
-| `n` | new collection |
-| `ctrl+d` | delete selected collection |
-| `ctrl+e` | rename selected collection |
-| `esc` / `ctrl+c` | close the active popup or prompt |
+| Key                      | Action                                                         |
+| ------------------------ | -------------------------------------------------------------- |
+| `?`                      | keybinds popup                                                 |
+| `c`                      | collections popup                                              |
+| `q` / `ctrl+c`           | quit (home screen only)                                        |
+| `j` / `down`, `k` / `up` | move the collection cursor                                     |
+| `/`                      | filter collections (`enter` keeps the filter, `esc` clears it) |
+| `n`                      | new collection                                                 |
+| `ctrl+d`                 | delete selected collection                                     |
+| `ctrl+e`                 | rename selected collection                                     |
+| `esc` / `ctrl+c`         | close the active popup or prompt                               |
 
 ### Explorer keys
 
-| Key | Action |
-|---|---|
-| `enter` (collections popup) | open the selected collection |
-| `j` / `down`, `k` / `up` | move the tree cursor |
-| `h` / `left`, `l` / `right` | collapse or expand a directory |
-| `enter` | toggle the selected directory |
-| `g` / `G` | jump to top / bottom |
-| `/` | fuzzy-filter nodes (`enter` keeps, `esc` clears) |
-| `a` / `A` | add a request / directory (one name prompt) |
-| `d` | delete the selected node and its descendants |
-| `r` | rename the selected node |
-| `x` / `c` | mark the selected node to move / copy it |
-| `p` | paste the marked node into or after the target |
-| `J` / `K` | move the node down / up among its siblings |
-| `?` | keybinds popup |
-| `esc` / `q` | return to the home screen |
+| Key                         | Action                                           |
+| --------------------------- | ------------------------------------------------ |
+| `enter` (collections popup) | open the selected collection                     |
+| `j` / `down`, `k` / `up`    | move the tree cursor                             |
+| `h` / `left`, `l` / `right` | collapse or expand a directory                   |
+| `enter`                     | toggle the selected directory                    |
+| `g` / `G`                   | jump to top / bottom                             |
+| `/`                         | fuzzy-filter nodes (`enter` keeps, `esc` clears) |
+| `a` / `A`                   | add a request / directory (one name prompt)      |
+| `d`                         | delete the selected node and its descendants     |
+| `r`                         | rename the selected node                         |
+| `x` / `c`                   | mark the selected node to move / copy it         |
+| `p`                         | paste the marked node into or after the target   |
+| `J` / `K`                   | move the node down / up among its siblings       |
+| `?`                         | keybinds popup                                   |
+| `esc` / `q`                 | return to the home screen                        |
 
-`a` creates a request from the name you type; ending the name with `/` creates
-a directory instead and the slash is not stored. `A` always creates a directory.
+The tree starts with a virtual directory named after the collection. Its
+children are the collection's real root nodes; select it to add a request or
+directory to the root, or to paste into the root. It can be collapsed and
+expanded, but cannot be renamed, deleted, moved or copied.
+
+`a` creates a request from the name you type; ending the name with `/` creates a
+directory instead and the slash is not stored. `A` always creates a directory.
 `x` marks a node to move; `c` marks it to copy. `p` pastes into a selected
 directory as its last child, or after a selected request as the next sibling.
 Copies get fresh IDs; copying a directory also copies its whole subtree and the
