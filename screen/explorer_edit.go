@@ -93,7 +93,7 @@ func (s *ExplorerScreen) updateName(msg tea.Msg) tea.Cmd {
 func (s *ExplorerScreen) addChild() {
 	s.clearPending()
 	s.pendingType = store.NodeTypeRequest
-	if row, ok := s.tree.current(); ok && row.Node.Type == store.NodeTypeDirectory {
+	if row, ok := s.tree.current(); ok && !row.Virtual && row.Node.Type == store.NodeTypeDirectory {
 		id := row.Node.ID
 		s.pendingParent = &id
 	}
@@ -105,7 +105,7 @@ func (s *ExplorerScreen) addChild() {
 func (s *ExplorerScreen) addSibling() {
 	s.clearPending()
 	s.pendingType = store.NodeTypeDirectory
-	if row, ok := s.tree.current(); ok {
+	if row, ok := s.tree.current(); ok && !row.Virtual {
 		if row.Node.ParentID != nil {
 			parentID := *row.Node.ParentID
 			s.pendingParent = &parentID
@@ -117,7 +117,7 @@ func (s *ExplorerScreen) addSibling() {
 
 func (s *ExplorerScreen) askRename() {
 	row, ok := s.tree.current()
-	if !ok {
+	if !ok || row.Virtual {
 		return
 	}
 	s.clearPending()
@@ -127,7 +127,7 @@ func (s *ExplorerScreen) askRename() {
 
 func (s *ExplorerScreen) askDelete() {
 	row, ok := s.tree.current()
-	if !ok {
+	if !ok || row.Virtual {
 		return
 	}
 	s.clearPending()
@@ -156,7 +156,7 @@ func (s *ExplorerScreen) updateDelete(msg tea.Msg) tea.Cmd {
 
 func (s *ExplorerScreen) markCurrent(mode explorerMarkMode) {
 	row, ok := s.tree.current()
-	if !ok || mode == markNone {
+	if !ok || row.Virtual || mode == markNone {
 		return
 	}
 	s.marked = row.Node.ID
@@ -170,8 +170,9 @@ func (s *ExplorerScreen) markCurrent(mode explorerMarkMode) {
 }
 
 // pasteMarked moves or copies the marked node inside the selected directory,
-// or after the selected non-directory node. Root is the target when nothing is
-// selected. A rejected paste keeps the mark so the target can be changed.
+// or after the selected non-directory node. Selecting the virtual collection
+// row targets the real root; so does an empty selection. A rejected paste keeps
+// the mark so the target can be changed.
 func (s *ExplorerScreen) pasteMarked() tea.Cmd {
 	if s.marked == 0 || s.markMode == markNone {
 		s.message = "Nothing marked to paste"
@@ -180,7 +181,7 @@ func (s *ExplorerScreen) pasteMarked() tea.Cmd {
 
 	var parentID *uint
 	var afterID uint
-	if row, ok := s.tree.current(); ok {
+	if row, ok := s.tree.current(); ok && !row.Virtual {
 		if row.Node.Type == store.NodeTypeDirectory {
 			id := row.Node.ID
 			parentID = &id

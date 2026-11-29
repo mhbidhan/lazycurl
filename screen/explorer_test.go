@@ -65,39 +65,45 @@ func TestExplorerTreeNavigation(t *testing.T) {
 		t.Fatalf("view = %dx%d, want 80x24", lipgloss.Width(view), lipgloss.Height(view))
 	}
 
-	// j/k must move the highlight from a directory to a request and redraw it.
-	focusBefore := s.tree.vp.View()
-	dirFocus := s.tree.rows[s.tree.cursor].Node.Type
+	// The synthetic collection row owns the real root nodes at depth 1.
+	if len(s.tree.rows) == 0 || !s.tree.rows[0].Virtual || s.tree.rows[0].Node.Name != "work" {
+		t.Fatalf("virtual root missing: rows = %+v", s.tree.rows)
+	}
+
+	// j/k must move the highlight and redraw it at each step.
+	focusRoot := s.tree.vp.View()
 	s.Update(keyMsg("j"))
-	if got := s.tree.currentID(); got != s.tree.rows[1].Node.ID {
-		t.Fatalf("cursor did not move down: %d", got)
+	if got := s.tree.currentID(); got != api.ID {
+		t.Fatalf("cursor did not move to api: %d", got)
 	}
-	if reqFocus := s.tree.rows[s.tree.cursor].Node.Type; dirFocus == reqFocus {
-		t.Fatalf("j did not change node type: %s", reqFocus)
+	focusDir := s.tree.vp.View()
+	if focusDir == focusRoot {
+		t.Fatal("j did not redraw from the virtual root")
 	}
-	focusAfterDown := s.tree.vp.View()
-	if focusAfterDown == focusBefore {
-		t.Fatal("j moved the cursor but did not redraw the focus")
+	s.Update(keyMsg("j"))
+	focusReq := s.tree.vp.View()
+	if focusReq == focusDir {
+		t.Fatal("j did not redraw the focus")
 	}
 	s.Update(keyMsg("k"))
-	if s.tree.cursor != 0 {
-		t.Fatalf("cursor did not move up: %d", s.tree.cursor)
+	if got := s.tree.currentID(); got != api.ID {
+		t.Fatalf("cursor did not move back to api: %d", got)
 	}
-	if got := s.tree.vp.View(); got == focusAfterDown || got != focusBefore {
-		t.Fatal("k moved back but did not redraw the focus")
+	if got := s.tree.vp.View(); got != focusDir {
+		t.Fatal("k did not restore the directory focus")
 	}
 	s.Update(keyMsg("G"))
 	if s.tree.currentID() == 0 || s.tree.cursor != len(s.tree.rows)-1 {
 		t.Fatalf("bottom left cursor at %d", s.tree.cursor)
 	}
 	s.Update(keyMsg("g"))
-	if s.tree.cursor != 0 {
+	if s.tree.cursor != 0 || !s.tree.rows[0].Virtual {
 		t.Fatalf("top left cursor at %d", s.tree.cursor)
 	}
 
 	s.Update(keyMsg("enter"))
 	if strings.Contains(s.View(), "list") {
-		t.Fatalf("collapsed directory still shows its child:\n%s", s.View())
+		t.Fatalf("collapsed collection still shows its nodes:\n%s", s.View())
 	}
 	if !strings.Contains(s.View(), "▸") {
 		t.Fatal("collapsed marker missing")
@@ -112,7 +118,7 @@ func TestExplorerTreeNavigation(t *testing.T) {
 		t.Fatalf("search state = %d", s.state)
 	}
 	s.Update(keyMsg("hea"))
-	if len(s.tree.rows) != 1 || s.tree.rows[0].Node.Name != "health" {
+	if len(s.tree.rows) != 2 || !s.tree.rows[0].Virtual || s.tree.rows[1].Node.Name != "health" {
 		t.Fatalf("filtered rows = %+v", s.tree.rows)
 	}
 	s.Update(enterKey())
@@ -232,14 +238,15 @@ func TestExplorerMovePasteAndReorder(t *testing.T) {
 	child := addNode(t, s, coll, &alpha.ID, "child", store.NodeTypeRequest)
 	beta := addNode(t, s, coll, nil, "beta", store.NodeTypeDirectory)
 
-	// Rows are alpha, child, beta. The removed m binding must be inert.
-	s.Update(keyMsg("j"))
+	// Rows are virtual, alpha, child, beta. The removed m binding must be inert.
+	s.Update(keyMsg("j")) // alpha
 	s.Update(keyMsg("m"))
 	if s.marked != 0 || s.markMode != markNone {
 		t.Fatalf("m marked a node: marked = %d, mode = %d", s.marked, s.markMode)
 	}
 
 	// x marks for a move; p puts child into beta.
+	s.Update(keyMsg("j")) // child
 	s.Update(keyMsg("x"))
 	if s.marked == 0 || s.markMode != markMove || !strings.Contains(s.View(), "Marked") {
 		t.Fatalf("mark did not stick: marked = %d, mode = %d", s.marked, s.markMode)
@@ -282,14 +289,15 @@ func TestExplorerPasteRevealsNodeInCollapsedDir(t *testing.T) {
 	addNode(t, s, coll, &dir.ID, "existing", store.NodeTypeRequest)
 	req := addNode(t, s, coll, nil, "req", store.NodeTypeRequest)
 
-	s.Update(keyMsg("g"))
+	s.Update(keyMsg("g")) // virtual root
+	s.Update(keyMsg("j")) // dir
 	s.Update(keyMsg("h"))
-	if len(s.tree.rows) != 2 {
+	if len(s.tree.rows) != 3 {
 		t.Fatalf("collapsed rows = %+v", s.tree.rows)
 	}
-	s.Update(keyMsg("j"))
+	s.Update(keyMsg("j")) // req
 	s.Update(keyMsg("x"))
-	s.Update(keyMsg("k"))
+	s.Update(keyMsg("k")) // dir
 	s.Update(keyMsg("p"))
 
 	moved, err := store.GetNode(s.db, req.ID)
@@ -304,7 +312,7 @@ func TestExplorerPasteRevealsNodeInCollapsedDir(t *testing.T) {
 	}
 	visible := false
 	for _, row := range s.tree.rows {
-		if row.Node.ID == req.ID && row.Depth == 1 {
+		if row.Node.ID == req.ID && row.Depth == 2 {
 			visible = true
 		}
 	}
@@ -318,6 +326,7 @@ func TestExplorerPasteKeepsMarkOnFailure(t *testing.T) {
 	dir := addNode(t, s, coll, nil, "dir", store.NodeTypeDirectory)
 	req := addNode(t, s, coll, nil, "req", store.NodeTypeRequest)
 
+	s.Update(keyMsg("j")) // dir
 	s.Update(keyMsg("j")) // req
 	s.Update(keyMsg("x"))
 	_, cmd := s.Update(keyMsg("p")) // pasting onto itself is rejected
@@ -347,7 +356,8 @@ func TestExplorerCreateRevealsNodeInCollapsedDir(t *testing.T) {
 	s, coll := newExplorer(t)
 	dir := addNode(t, s, coll, nil, "dir", store.NodeTypeDirectory)
 
-	s.Update(keyMsg("g"))
+	s.Update(keyMsg("g")) // virtual root
+	s.Update(keyMsg("j")) // dir
 	s.Update(keyMsg("h"))
 	s.Update(keyMsg("a"))
 	s.Update(chrome.NamePromptEvent{Value: "new"})
@@ -376,7 +386,8 @@ func TestExplorerCopyPaste(t *testing.T) {
 	target := addNode(t, s, coll, nil, "target", store.NodeTypeDirectory)
 	addNode(t, s, coll, &target.ID, "existing", store.NodeTypeRequest)
 
-	s.Update(keyMsg("g")) // source
+	s.Update(keyMsg("g")) // virtual root
+	s.Update(keyMsg("j")) // source
 	s.Update(keyMsg("j")) // call
 	s.Update(keyMsg("c"))
 	if s.marked != req.ID || s.markMode != markCopy || !strings.Contains(s.View(), "copy") {
@@ -426,7 +437,8 @@ func TestExplorerCopyDirectorySubtree(t *testing.T) {
 	req := addNode(t, s, coll, &child.ID, "deep", store.NodeTypeRequest)
 	target := addNode(t, s, coll, nil, "target", store.NodeTypeDirectory)
 
-	s.Update(keyMsg("g")) // folder
+	s.Update(keyMsg("g")) // virtual root
+	s.Update(keyMsg("j")) // folder
 	s.Update(keyMsg("c"))
 	s.Update(keyMsg("j")) // nested
 	s.Update(keyMsg("j")) // deep
@@ -484,17 +496,120 @@ func TestExplorerTreeKeepsChildUnderLateParent(t *testing.T) {
 	}
 	s.reload()
 
-	if len(s.tree.rows) != 3 {
+	if len(s.tree.rows) != 4 {
 		t.Fatalf("rows = %+v", s.tree.rows)
 	}
-	if s.tree.rows[0].Node.ID != rootReq.ID || s.tree.rows[0].Depth != 0 {
-		t.Fatalf("first row = %+v", s.tree.rows[0])
+	if !s.tree.rows[0].Virtual {
+		t.Fatalf("virtual root missing: rows = %+v", s.tree.rows)
 	}
-	if s.tree.rows[1].Node.ID != dir.ID || s.tree.rows[1].Depth != 0 {
-		t.Fatalf("second row = %+v", s.tree.rows[1])
+	if s.tree.rows[1].Node.ID != rootReq.ID || s.tree.rows[1].Depth != 1 {
+		t.Fatalf("first real row = %+v", s.tree.rows[1])
 	}
-	if s.tree.rows[2].Node.ID != child.ID || s.tree.rows[2].Depth != 1 {
-		t.Fatalf("child row = %+v", s.tree.rows[2])
+	if s.tree.rows[2].Node.ID != dir.ID || s.tree.rows[2].Depth != 1 {
+		t.Fatalf("second real row = %+v", s.tree.rows[2])
+	}
+	if s.tree.rows[3].Node.ID != child.ID || s.tree.rows[3].Depth != 2 {
+		t.Fatalf("child row = %+v", s.tree.rows[3])
+	}
+}
+
+func TestExplorerVirtualRootCreatesAtRealRoot(t *testing.T) {
+	s, coll := newExplorer(t)
+	if len(s.tree.rows) == 0 || !s.tree.rows[0].Virtual || s.tree.rows[0].Node.Name != "work" {
+		t.Fatalf("virtual root missing: rows = %+v", s.tree.rows)
+	}
+
+	s.Update(keyMsg("a"))
+	s.Update(chrome.NamePromptEvent{Value: "req"})
+	s.Update(keyMsg("g"))
+	s.Update(keyMsg("A"))
+	s.Update(chrome.NamePromptEvent{Value: "folder"})
+
+	nodes, _ := store.GetNodes(s.db, coll.ID)
+	if len(nodes) != 2 || strings.Join(namedNodes(nodes), ",") != "req,folder" {
+		t.Fatalf("nodes = %+v", nodes)
+	}
+	for _, n := range nodes {
+		if n.ParentID != nil {
+			t.Fatalf("node %q was not created at the real root: parent = %d", n.Name, *n.ParentID)
+		}
+	}
+}
+
+func TestExplorerVirtualRootPasteTargetsRealRoot(t *testing.T) {
+	s, coll := newExplorer(t)
+	dir := addNode(t, s, coll, nil, "folder", store.NodeTypeDirectory)
+	child := addNode(t, s, coll, &dir.ID, "child", store.NodeTypeRequest)
+
+	s.Update(keyMsg("g")) // virtual root
+	s.Update(keyMsg("j")) // folder
+	s.Update(keyMsg("j")) // child
+	s.Update(keyMsg("x"))
+	s.Update(keyMsg("g")) // virtual root
+	s.Update(keyMsg("p"))
+
+	moved, err := store.GetNode(s.db, child.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.ParentID != nil {
+		t.Fatalf("pasted node stayed under %d; want real root", *moved.ParentID)
+	}
+	if s.marked != 0 || s.markMode != markNone {
+		t.Fatalf("paste did not clear the mark: marked = %d, mode = %d", s.marked, s.markMode)
+	}
+}
+
+func TestExplorerVirtualRootRevealsCollapsedRootEdits(t *testing.T) {
+	s, coll := newExplorer(t)
+
+	// Creating at the real root must reopen a collapsed virtual root.
+	s.Update(keyMsg("h"))
+	if s.tree.expanded[0] || len(s.tree.rows) != 1 {
+		t.Fatalf("virtual root did not collapse: expanded = %t, rows = %+v", s.tree.expanded[0], s.tree.rows)
+	}
+	s.Update(keyMsg("a"))
+	s.Update(chrome.NamePromptEvent{Value: "req"})
+	if !s.tree.expanded[0] || len(s.tree.rows) != 2 || s.tree.rows[1].Node.Name != "req" {
+		t.Fatalf("create stayed hidden: expanded = %t, rows = %+v", s.tree.expanded[0], s.tree.rows)
+	}
+
+	// Pasting into the real root must do the same.
+	dir := addNode(t, s, coll, nil, "folder", store.NodeTypeDirectory)
+	child := addNode(t, s, coll, &dir.ID, "child", store.NodeTypeRequest)
+	s.Update(keyMsg("g")) // virtual root
+	s.Update(keyMsg("j")) // req
+	s.Update(keyMsg("j")) // folder
+	s.Update(keyMsg("j")) // child
+	s.Update(keyMsg("x"))
+	s.Update(keyMsg("g")) // virtual root
+	s.Update(keyMsg("h"))
+	if s.tree.expanded[0] || len(s.tree.rows) != 1 {
+		t.Fatalf("virtual root did not collapse before paste: rows = %+v", s.tree.rows)
+	}
+	s.Update(keyMsg("p"))
+	if !s.tree.expanded[0] || s.tree.currentID() != child.ID {
+		t.Fatalf("paste stayed hidden: expanded = %t, cursor = %d", s.tree.expanded[0], s.tree.currentID())
+	}
+}
+
+func TestExplorerVirtualRootIgnoresEditKeys(t *testing.T) {
+	s, coll := newExplorer(t)
+	addNode(t, s, coll, nil, "folder", store.NodeTypeDirectory)
+
+	s.Update(keyMsg("g")) // virtual root
+	for _, k := range []string{"x", "c", "r", "d", "J", "K"} {
+		s.Update(keyMsg(k))
+	}
+	if s.marked != 0 || s.markMode != markNone {
+		t.Fatalf("virtual root was marked: marked = %d, mode = %d", s.marked, s.markMode)
+	}
+	if s.state != stateTree || s.pm.IsOpen() {
+		t.Fatalf("virtual root opened a prompt: state = %d, open = %t", s.state, s.pm.IsOpen())
+	}
+	nodes, _ := store.GetNodes(s.db, coll.ID)
+	if len(nodes) != 1 || nodes[0].Name != "folder" {
+		t.Fatalf("nodes changed: %+v", nodes)
 	}
 }
 

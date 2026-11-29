@@ -92,6 +92,7 @@ func NewExplorerScreen(db *gorm.DB, coll store.Collection, w, h int) *ExplorerSc
 		input:      newExplorerSearchInput(),
 	}
 	s.tree.setTitle("Collection: " + coll.Name)
+	s.tree.setRootName(coll.Name)
 
 	s.pm.Register(explorerHelpPopup, chrome.NewHelpPopup(keys.GetKeybinds(), 30, 12))
 	s.pm.Register(explorerNamePopup, chrome.NewNamePromptPopup("Name: ", ""))

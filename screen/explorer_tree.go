@@ -23,6 +23,9 @@ type treeRow struct {
 	Depth       int
 	Expanded    bool
 	HasChildren bool
+	// Virtual marks the synthetic collection row. It has no stored ID and is
+	// only a parent for the collection's real root nodes.
+	Virtual bool
 }
 
 // explorerTree owns the tree's nodes, expansion state, filter and cursor. It is
@@ -32,6 +35,7 @@ type explorerTree struct {
 	title string
 
 	nodes    []store.Node
+	rootName string
 	query    string
 	cursor   int
 	rows     []treeRow
@@ -43,7 +47,7 @@ func newExplorerTree(w, h int) *explorerTree {
 	vp.MouseWheelEnabled = true
 	return &explorerTree{
 		vp:       vp,
-		expanded: make(map[uint]bool),
+		expanded: map[uint]bool{0: true}, // the virtual collection root
 	}
 }
 
@@ -56,6 +60,11 @@ func (t *explorerTree) SetSize(w, h int) {
 
 func (t *explorerTree) setTitle(title string) {
 	t.title = title
+}
+
+// setRootName enables the virtual row that represents the collection root.
+func (t *explorerTree) setRootName(name string) {
+	t.rootName = name
 }
 
 // load replaces the nodes while keeping expansion state where node IDs still
@@ -149,7 +158,22 @@ func (t *explorerTree) flatten() []treeRow {
 			}
 		}
 	}
-	walk(0, 0)
+
+	if t.rootName == "" {
+		walk(0, 0)
+		return rows
+	}
+
+	expanded := t.query != "" || t.expanded[0]
+	rows = append(rows, treeRow{
+		Node:        store.Node{Name: t.rootName, Type: store.NodeTypeDirectory},
+		Expanded:    expanded,
+		HasChildren: len(children[0]) > 0,
+		Virtual:     true,
+	})
+	if expanded {
+		walk(0, 1)
+	}
 	return rows
 }
 
@@ -212,6 +236,12 @@ func (t *explorerTree) selectID(id uint) {
 // use this instead of selectID so a node created or pasted into a collapsed
 // directory does not silently disappear from the view.
 func (t *explorerTree) revealID(id uint) {
+	// A root node has no stored ancestors, so expand the virtual root
+	// explicitly or a create/paste into it would stay hidden.
+	if t.rootName != "" {
+		t.expanded[0] = true
+	}
+
 	parents := make(map[uint]*uint, len(t.nodes))
 	for _, n := range t.nodes {
 		parents[n.ID] = n.ParentID
@@ -253,10 +283,13 @@ func (t *explorerTree) toggle() {
 	if !ok || row.Node.Type != store.NodeTypeDirectory {
 		return
 	}
-	if t.expanded[row.Node.ID] {
-		delete(t.expanded, row.Node.ID)
+	id := row.Node.ID
+	if row.Virtual {
+		t.expanded[0] = !t.expanded[0]
+	} else if t.expanded[id] {
+		delete(t.expanded, id)
 	} else {
-		t.expanded[row.Node.ID] = true
+		t.expanded[id] = true
 	}
 	t.rebuild()
 }
@@ -266,7 +299,11 @@ func (t *explorerTree) setExpanded(expanded bool) {
 	if !ok || row.Node.Type != store.NodeTypeDirectory {
 		return
 	}
-	t.expanded[row.Node.ID] = expanded
+	if row.Virtual {
+		t.expanded[0] = expanded
+	} else {
+		t.expanded[row.Node.ID] = expanded
+	}
 	t.rebuild()
 }
 
