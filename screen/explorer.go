@@ -210,8 +210,8 @@ func (s *ExplorerScreen) updateTreeKeys(msg tea.KeyMsg) tea.Cmd {
 		if row, ok := s.tree.current(); ok && row.Node.Type == store.NodeTypeRequest {
 			req := store.Request{}
 			if row.Node.RequestID != nil {
-				if loaded, err := store.GetRequest(s.db, *row.Node.RequestID); err == nil {
-					req = loaded
+				if loaded, err := store.GetRequest(s.db, *row.Node.RequestID); err == nil && loaded != nil {
+					req = *loaded
 				}
 			}
 			return func() tea.Msg {
