@@ -114,6 +114,11 @@ func (s *ExplorerScreen) SetSize(w, h int) {
 	s.pm.SetSize(contentW, contentH)
 }
 
+// FocusNode moves the tree cursor to the node with the given id.
+func (s *ExplorerScreen) FocusNode(id uint) {
+	s.tree.selectID(id)
+}
+
 // reload re-reads the collection's nodes and redraws the tree. Every edit ends
 // here so the model and the view cannot drift apart.
 func (s *ExplorerScreen) reload() error {
@@ -194,6 +199,17 @@ func (s *ExplorerScreen) updateTreeKeys(msg tea.KeyMsg) tea.Cmd {
 	case key.Matches(msg, kb.Expand):
 		s.tree.setExpanded(true)
 	case key.Matches(msg, kb.Toggle):
+		if row, ok := s.tree.current(); ok && row.Node.Type == store.NodeTypeRequest {
+			req := store.Request{}
+			if row.Node.RequestID != nil {
+				if loaded, err := store.GetRequest(s.db, *row.Node.RequestID); err == nil {
+					req = loaded
+				}
+			}
+			return func() tea.Msg {
+				return chrome.OpenRequestMsg{Collection: s.collection, Node: row.Node, Request: req}
+			}
+		}
 		s.tree.toggle()
 	case key.Matches(msg, kb.Top):
 		s.tree.top()

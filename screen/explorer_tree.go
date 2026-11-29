@@ -191,8 +191,8 @@ func (t *explorerTree) renderRows() string {
 			} else {
 				marker = "▸"
 			}
-		} else if row.Node.Method != "" {
-			marker = row.Node.Method
+		} else if row.Node.Request != nil && row.Node.Request.Method != "" {
+			marker = row.Node.Request.Method
 		} else {
 			marker = "REQ"
 		}
