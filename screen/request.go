@@ -5,15 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/alecthomas/chroma/quick"
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -76,10 +77,13 @@ type RequestScreen struct {
 	temp      map[string]string
 	command   string
 
+	requestViewport viewport.Model
+	requestContent  string
+	requestTab      RequestTab
+
 	responseViewport viewport.Model
 	responseContent  string
-
-	responseScroll bool
+	responseTab      ResponseTab
 }
 
 // NewRequestScreen builds the request workspace for a collection node.
@@ -120,6 +124,7 @@ func NewRequestScreen(db *gorm.DB, coll store.Collection, node store.Node, w, h 
 		bodyArea:         bodyArea,
 		temp:             make(map[string]string),
 		mode:             modeNormal,
+		requestViewport:  viewport.New(10, 5),
 		responseViewport: viewport.New(10, 5),
 	}
 	if node.ID == 0 {
@@ -140,6 +145,9 @@ func (s *RequestScreen) SetSize(w, h int) {
 	s.paneHeight = max(s.height-1, 1)
 
 	s.explorer.SetSize(s.explorerWidth, s.paneHeight)
+
+	s.refreshRequestViewport()
+	s.refreshResponseViewport()
 
 	s.urlInput.Width = max(s.requestWidth-4, 1)
 	s.bodyArea.SetWidth(max(s.requestWidth-4, 1))
@@ -164,7 +172,12 @@ func (s *RequestScreen) OpenRequest(msg chrome.OpenRequestMsg) {
 	s.temp = make(map[string]string)
 	s.mode = modeNormal
 	s.command = ""
-	s.responseScroll = false
+	s.responseTab = ResponseTabBody
+	s.responseContent = ""
+	s.requestTab = TabBody
+	s.requestContent = ""
+	s.refreshRequestViewport()
+	s.refreshResponseViewport()
 	s.urlInput.Blur()
 	s.bodyArea.Blur()
 }
@@ -186,6 +199,9 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if _, ok := msg.(chrome.DismissPopup); ok {
 		if id, _ := s.pm.Active(); id != "" {
 			s.pm.Close(id)
+		}
+		if s.focus.Active != NoActiveSection {
+			s.focus.Deactivate()
 		}
 		return s, nil
 	}
@@ -234,15 +250,21 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if ev.Err != nil {
 			s.execErr = ev.Err
 			s.response = nil
+			s.responseContent = ""
 			s.message = "Error: " + ev.Err.Error()
 		} else {
 			s.execErr = nil
 			s.response = &ExecutionResponse{
 				StatusCode: ev.StatusCode,
+				Status:     ev.Status,
 				Headers:    ev.Headers,
+				Cookies:    ev.Cookies,
 				Body:       ev.Body,
 				Duration:   ev.Duration,
 			}
+			s.responseTab = 0
+			s.responseContent = ""
+			s.refreshResponseViewport()
 			s.message = "Request completed"
 		}
 		return s, nil
@@ -355,18 +377,28 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, wrapCmd(cmd, s.convertBack)
 		}
 		if s.focus.Section == SectionURL {
+			s.focus.Activate()
 			s.enterEdit("url")
 			return s, nil
 		}
-		if s.focus.Section == SectionContent && s.focus.Tab == TabBody {
-			s.enterEdit("body")
+		if s.focus.Section == SectionRequest {
+			if !s.focus.IsActive(SectionRequest) {
+				s.focus.Activate()
+				s.refreshRequestViewport()
+				return s, nil
+			}
+			if s.focus.Tab == TabBody {
+				s.enterEdit("body")
+			}
 			return s, nil
 		}
 		if s.focus.Section == SectionResponse {
-			s.responseScroll = true
+			s.focus.Activate()
+			s.refreshResponseViewport()
 			return s, nil
 		}
 		if s.focus.Section == SectionMethod {
+			s.focus.Activate()
 			s.pm.Open(requestMethodPopup)
 		} else {
 			s.focus.SetSection(SectionMethod)
@@ -374,7 +406,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, nil
 	}
 
-	if s.focus.RequestFocused() && s.focus.Section == SectionResponse && s.responseScroll {
+	if s.focus.RequestFocused() && s.focus.Section == SectionResponse && s.focus.IsActive(SectionResponse) {
 		switch keyMsg.String() {
 		case "j":
 			s.responseViewport.ScrollDown(1)
@@ -387,6 +419,22 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		case "G":
 			s.responseViewport.GotoBottom()
+			return s, nil
+		}
+	}
+	if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.focus.IsActive(SectionRequest) {
+		switch keyMsg.String() {
+		case "j":
+			s.requestViewport.ScrollDown(1)
+			return s, nil
+		case "k":
+			s.requestViewport.ScrollUp(1)
+			return s, nil
+		case "g":
+			s.requestViewport.GotoTop()
+			return s, nil
+		case "G":
+			s.requestViewport.GotoBottom()
 			return s, nil
 		}
 	}
@@ -428,8 +476,8 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return s, func() tea.Msg { return BackToHomeMsg{} }
 		}
-		if s.focus.RequestFocused() && s.responseScroll && !isQ {
-			s.responseScroll = false
+		if s.focus.RequestFocused() && s.focus.Active != NoActiveSection {
+			s.focus.Deactivate()
 			return s, nil
 		}
 		if s.focus.RequestFocused() {
@@ -458,7 +506,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if s.focus.Section == SectionURL {
 				return s, s.startExternalEditor("url")
 			}
-			if s.focus.Section == SectionContent && s.focus.Tab == TabBody {
+			if s.focus.Section == SectionRequest && s.focus.Tab == TabBody {
 				return s, s.startExternalEditor("body")
 			}
 		}
@@ -478,7 +526,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch s.focus.Section {
 		case SectionURL:
 			text = s.request.URL
-		case SectionContent:
+		case SectionRequest:
 			if s.focus.Tab == TabBody {
 				text = s.request.Body
 			}
@@ -497,30 +545,44 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, nil
 	case key.Matches(keyMsg, kb.TabBody):
 		if s.focus.RequestFocused() {
-			s.focus.SetTab(TabBody)
-			s.focus.SetSection(SectionContent)
+			s.focus.SetSection(SectionMethod)
+			s.focus.Deactivate()
 		}
 		return s, nil
 	case key.Matches(keyMsg, kb.TabParams):
 		if s.focus.RequestFocused() {
-			s.focus.SetTab(TabParams)
-			s.focus.SetSection(SectionContent)
+			s.focus.SetSection(SectionURL)
+			s.focus.Deactivate()
 		}
 		return s, nil
 	case key.Matches(keyMsg, kb.TabHeaders):
 		if s.focus.RequestFocused() {
-			s.focus.SetTab(TabHeaders)
-			s.focus.SetSection(SectionContent)
+			s.focus.SetSection(SectionRequest)
+			s.focus.Deactivate()
+		}
+		return s, nil
+	case key.Matches(keyMsg, kb.ResponseFocus):
+		if s.focus.RequestFocused() {
+			s.focus.SetSection(SectionResponse)
+			s.focus.Deactivate()
 		}
 		return s, nil
 	case key.Matches(keyMsg, kb.PrevTab):
-		if s.focus.RequestFocused() {
-			s.cycleTab(-1)
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest {
+			s.focus.SetTab(s.prevRequestTab())
+			s.refreshRequestViewport()
+		} else if s.focus.RequestFocused() && s.focus.Section == SectionResponse {
+			s.responseTab = ResponseTab((int(s.responseTab) + 2) % 3)
+			s.refreshResponseViewport()
 		}
 		return s, nil
 	case key.Matches(keyMsg, kb.NextTab):
-		if s.focus.RequestFocused() {
-			s.cycleTab(1)
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest {
+			s.focus.SetTab(s.nextRequestTab())
+			s.refreshRequestViewport()
+		} else if s.focus.RequestFocused() && s.focus.Section == SectionResponse {
+			s.responseTab = ResponseTab((int(s.responseTab) + 1) % 3)
+			s.refreshResponseViewport()
 		}
 		return s, nil
 	}
@@ -543,6 +605,14 @@ func (s *RequestScreen) cycleTab(delta int) {
 		tab = 0
 	}
 	s.focus.SetTab(RequestTab(tab))
+}
+
+func (s *RequestScreen) nextRequestTab() RequestTab {
+	return RequestTab((int(s.focus.Tab) + 1) % 3)
+}
+
+func (s *RequestScreen) prevRequestTab() RequestTab {
+	return RequestTab((int(s.focus.Tab) + 2) % 3)
 }
 
 func (s *RequestScreen) convertBack(msg tea.Msg) tea.Msg {
@@ -596,6 +666,152 @@ func (s *RequestScreen) View() string {
 	return fillScreen(s.width, s.height, lipgloss.JoinVertical(lipgloss.Top, content, helpLine))
 }
 
+func (s *RequestScreen) refreshRequestViewport() {
+	topHeight := 12
+	remaining := max(s.paneHeight-topHeight, 1)
+	// request section is side-by-side with response only in horizontal layout;
+	// use full request width for vertical.
+	rw := s.requestWidth
+	rh := remaining
+	if s.requestWidth >= 82 {
+		cw := 40
+		rw = cw
+		rh = remaining
+	}
+	s.requestViewport.Width = max(rw-4, 1)
+	s.requestViewport.Height = max(rh-3, 1)
+
+	content := s.buildRequestTabContent()
+	if s.requestContent != content {
+		s.requestViewport.SetContent(content)
+		s.requestContent = content
+	}
+}
+
+func (s *RequestScreen) buildRequestTabContent() string {
+	switch s.focus.Tab {
+	case TabBody:
+		if s.effective("body") == "" {
+			return "(empty body)"
+		}
+		return s.effective("body")
+	case TabParams:
+		if s.effective("query") == "" {
+			return "(no params)"
+		}
+		return s.effective("query")
+	case TabHeaders:
+		if s.effective("headers") == "" {
+			return "(no headers)"
+		}
+		return s.effective("headers")
+	}
+	return ""
+}
+
+func (s *RequestScreen) refreshResponseViewport() {
+	topHeight := 12
+	remaining := max(s.paneHeight-topHeight, 1)
+	var rw, rh int
+	if s.requestWidth >= 82 {
+		cw := 40
+		rw = max(s.requestWidth-cw-2, 1)
+		rh = remaining
+	} else {
+		rw = s.requestWidth
+		ch := max(remaining/2, 1)
+		rh = max(remaining-ch, 1)
+	}
+	s.responseViewport.Width = max(rw-4, 1)
+	s.responseViewport.Height = max(rh-4, 1)
+
+	content := s.buildResponseTabContent()
+	if s.responseContent != content {
+		s.responseViewport.SetContent(content)
+		s.responseContent = content
+	}
+}
+
+func (s *RequestScreen) buildResponseTabContent() string {
+	if s.running {
+		return "Running..."
+	}
+	if s.execErr != nil {
+		return "Error: " + s.execErr.Error()
+	}
+	if s.response == nil {
+		return "No response yet."
+	}
+	switch s.responseTab {
+	case ResponseTabHeaders:
+		if len(s.response.Headers) == 0 {
+			return "(no headers)"
+		}
+		keys := make([]string, 0, len(s.response.Headers))
+		for k := range s.response.Headers {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		var b strings.Builder
+		for _, k := range keys {
+			for _, v := range s.response.Headers.Values(k) {
+				b.WriteString(k + ": " + v + "\n")
+			}
+		}
+		return strings.TrimRight(b.String(), "\n")
+	case ResponseTabCookies:
+		if len(s.response.Cookies) == 0 {
+			return "(no cookies)"
+		}
+		var b strings.Builder
+		for _, c := range s.response.Cookies {
+			b.WriteString(c.Name + ": " + c.Value + "\n")
+		}
+		return strings.TrimRight(b.String(), "\n")
+	default:
+		if s.response.Body == "" {
+			return "(empty body)"
+		}
+		ct := ""
+		if s.response.Headers != nil {
+			ct = s.response.Headers.Get("Content-Type")
+		}
+		return highlightResponse(s.response.Body, ct)
+	}
+}
+
+func highlightResponse(body, contentType string) string {
+	lexerName := ""
+	lower := strings.ToLower(contentType)
+	switch {
+	case strings.Contains(lower, "json"):
+		lexerName = "json"
+	case strings.Contains(lower, "xml"):
+		lexerName = "xml"
+	case strings.Contains(lower, "html"):
+		lexerName = "html"
+	default:
+		trimmed := strings.TrimSpace(body)
+		if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
+			lexerName = "json"
+		} else if strings.HasPrefix(trimmed, "<") {
+			if strings.Contains(strings.ToLower(trimmed), "<html") {
+				lexerName = "html"
+			} else {
+				lexerName = "xml"
+			}
+		}
+	}
+	var buf bytes.Buffer
+	if err := quick.Highlight(&buf, body, lexerName, "terminal256", "monokai"); err != nil {
+		return body
+	}
+	if buf.Len() == 0 {
+		return body
+	}
+	return buf.String()
+}
+
 func (s *RequestScreen) renderPanel() string {
 	w, h := s.requestWidth, s.paneHeight
 
@@ -635,40 +851,52 @@ func (s *RequestScreen) renderPanel() string {
 	}
 	urlBox := box("URL", urlValue, SectionURL, w, 3)
 
-	tabs := []string{"body", "params", "headers"}
-	tabViews := make([]string, len(tabs))
-	for i, t := range tabs {
+	reqTabNames := []string{"body", "params", "headers"}
+	reqTabViews := make([]string, len(reqTabNames))
+	for i, t := range reqTabNames {
 		style := lipgloss.NewStyle().Padding(0, 1)
 		if int(s.focus.Tab) == i {
 			style = style.Background(lipgloss.Color(theme.Primary)).Foreground(lipgloss.Color(theme.OnPrimary))
 		}
-		tabViews[i] = style.Render(t)
+		reqTabViews[i] = style.Render(t)
 	}
-	tabsBox := box("Tabs", lipgloss.JoinHorizontal(lipgloss.Top, tabViews...), SectionTabs, w, 3)
+	reqTabs := lipgloss.JoinHorizontal(lipgloss.Top, reqTabViews...)
 
-	content := s.tabContent()
-	response := "No response yet."
+	s.refreshRequestViewport()
+	var reqContent string
+	if s.mode == modeEdit && s.editField == "body" {
+		reqContent = s.bodyArea.View()
+	} else {
+		reqContent = s.requestViewport.View()
+	}
+	requestValue := reqTabs + "\n" + reqContent
+
+	s.refreshResponseViewport()
+
+	respTabNames := []string{"body", "headers", "cookies"}
+	respTabViews := make([]string, len(respTabNames))
+	for i, t := range respTabNames {
+		style := lipgloss.NewStyle().Padding(0, 1)
+		if s.responseTab == ResponseTab(i) {
+			style = style.Background(lipgloss.Color(theme.Primary)).Foreground(lipgloss.Color(theme.OnPrimary))
+		}
+		respTabViews[i] = style.Render(t)
+	}
+	status := "No response"
 	if s.running {
-		response = "Running..."
+		status = "Running..."
 	} else if s.execErr != nil {
-		response = "Error: " + s.execErr.Error()
+		status = "Error"
 	} else if s.response != nil {
-		var b strings.Builder
-		b.WriteString(fmt.Sprintf("Status: %d\n", s.response.StatusCode))
-		b.WriteString("Duration: " + s.response.Duration + "\n")
-		if len(s.response.Headers) > 0 {
-			b.WriteString("Headers:\n")
-			for k, v := range s.response.Headers {
-				b.WriteString(k + ": " + v + "\n")
-			}
+		status = s.response.Status
+		if s.response.Duration != "" {
+			status += " · " + s.response.Duration
 		}
-		if s.response.Body != "" {
-			b.WriteString("\n" + s.response.Body)
-		}
-		response = strings.TrimSpace(b.String())
 	}
+	responseTabs := lipgloss.JoinHorizontal(lipgloss.Top, respTabViews...)
+	responseView := lipgloss.JoinVertical(lipgloss.Top, responseTabs+"  "+status, s.responseViewport.View())
 
-	top := lipgloss.JoinVertical(lipgloss.Top, methodBox, urlBox, tabsBox)
+	top := lipgloss.JoinVertical(lipgloss.Top, methodBox, urlBox)
 	topHeight := lipgloss.Height(top)
 	remaining := max(h-topHeight, 1)
 
@@ -676,31 +904,15 @@ func (s *RequestScreen) renderPanel() string {
 	if w >= 82 {
 		cw := 40
 		rw := max(w-cw-2, 1)
-		content = truncateLines(content, max(remaining-3, 1))
-		s.responseViewport.Width = max(rw-4, 1)
-		s.responseViewport.Height = max(remaining-3, 1)
-		if s.responseContent != response {
-			s.responseViewport.SetContent(response)
-			s.responseContent = response
-		}
-		responseView := s.responseViewport.View()
-		contentBox := box("Content", content, SectionContent, cw, remaining)
+		requestBox := box("Request", requestValue, SectionRequest, cw, remaining)
 		responseBox := box("Response", responseView, SectionResponse, rw, remaining)
-		bottom = lipgloss.JoinHorizontal(lipgloss.Top, contentBox, responseBox)
+		bottom = lipgloss.JoinHorizontal(lipgloss.Top, requestBox, responseBox)
 	} else {
 		ch := max(remaining/2, 1)
 		rh := max(remaining-ch, 1)
-		content = truncateLines(content, max(ch-3, 1))
-		s.responseViewport.Width = max(w-4, 1)
-		s.responseViewport.Height = max(rh-3, 1)
-		if s.responseContent != response {
-			s.responseViewport.SetContent(response)
-			s.responseContent = response
-		}
-		responseView := s.responseViewport.View()
-		contentBox := box("Content", content, SectionContent, w, ch)
+		requestBox := box("Request", requestValue, SectionRequest, w, ch)
 		responseBox := box("Response", responseView, SectionResponse, w, rh)
-		bottom = lipgloss.JoinVertical(lipgloss.Top, contentBox, responseBox)
+		bottom = lipgloss.JoinVertical(lipgloss.Top, requestBox, responseBox)
 	}
 
 	return lipgloss.NewStyle().Width(w).Height(h).Render(lipgloss.JoinVertical(lipgloss.Top, top, bottom))
@@ -944,13 +1156,11 @@ func (s *RequestScreen) executeRequest() tea.Cmd {
 		}
 		defer resp.Body.Close()
 		body, _ := io.ReadAll(resp.Body)
-		headers := make(map[string]string)
-		for k := range resp.Header {
-			headers[k] = resp.Header.Get(k)
-		}
 		return RequestFinishedMsg{
 			StatusCode: resp.StatusCode,
-			Headers:    headers,
+			Status:     resp.Status,
+			Headers:    resp.Header.Clone(),
+			Cookies:    resp.Cookies(),
 			Body:       string(body),
 			Duration:   duration.String(),
 		}

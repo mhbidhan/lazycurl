@@ -14,8 +14,7 @@ type RequestSection int
 const (
 	SectionMethod RequestSection = iota
 	SectionURL
-	SectionTabs
-	SectionContent
+	SectionRequest
 	SectionResponse
 )
 
@@ -30,14 +29,18 @@ const (
 
 // FocusManager tracks the active pane, section, tab, and visual focus state.
 type FocusManager struct {
-	Pane    FocusPane
-	Section RequestSection
-	Tab     RequestTab
+	Pane        FocusPane
+	Section     RequestSection
+	Active      RequestSection
+	Tab         RequestTab
+	ResponseTab ResponseTab
 }
+
+const NoActiveSection RequestSection = -1
 
 // NewFocusManager builds a focus manager starting in the explorer pane.
 func NewFocusManager() *FocusManager {
-	return &FocusManager{Pane: PaneExplorer, Section: SectionMethod, Tab: TabBody}
+	return &FocusManager{Pane: PaneExplorer, Section: SectionMethod, Active: NoActiveSection, Tab: TabBody, ResponseTab: ResponseTabBody}
 }
 
 // Next moves focus to the next section in request-panel order.
@@ -60,6 +63,23 @@ func (f *FocusManager) Prev() {
 	if f.Section < SectionMethod {
 		f.Section = SectionResponse
 	}
+}
+
+// Activate marks the currently focused section as active.
+func (f *FocusManager) Activate() {
+	if f.Pane == PaneRequest {
+		f.Active = f.Section
+	}
+}
+
+// Deactivate clears the active section.
+func (f *FocusManager) Deactivate() {
+	f.Active = NoActiveSection
+}
+
+// IsActive reports whether section is the active one.
+func (f *FocusManager) IsActive(s RequestSection) bool {
+	return f.RequestFocused() && f.Active == s
 }
 
 // SetPane changes the active pane.
@@ -91,3 +111,12 @@ func (f *FocusManager) ExplorerFocused() bool {
 func (f *FocusManager) SectionFocused(s RequestSection) bool {
 	return f.RequestFocused() && f.Section == s
 }
+
+// ResponseTab identifies the active response tab.
+type ResponseTab int
+
+const (
+	ResponseTabBody ResponseTab = iota
+	ResponseTabHeaders
+	ResponseTabCookies
+)
