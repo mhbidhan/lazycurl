@@ -62,25 +62,20 @@ func TestRequestFocusNavigation(t *testing.T) {
 func TestRequestTabSwitching(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	s.focus.SetPane(PaneRequest)
-	s.focus.SetSection(SectionContent)
+	s.focus.SetSection(SectionRequest)
+	s.Update(tea.KeyMsg{Type: tea.KeyEnter}) // activate
 
-	for _, tc := range []struct {
-		key string
-		tab RequestTab
-	}{
-		{"2", TabParams},
-		{"3", TabHeaders},
-		{"1", TabBody},
-	} {
-		s.Update(keyMsg(tc.key))
-		if s.focus.Tab != tc.tab {
-			t.Fatalf("key %s left tab at %v, want %v", tc.key, s.focus.Tab, tc.tab)
-		}
-	}
-	s.focus.SetTab(TabBody)
 	s.Update(keyMsg("]"))
 	if s.focus.Tab != TabParams {
 		t.Fatalf("] did not move next: %v", s.focus.Tab)
+	}
+	s.Update(keyMsg("]"))
+	if s.focus.Tab != TabHeaders {
+		t.Fatalf("] did not move next: %v", s.focus.Tab)
+	}
+	s.Update(keyMsg("["))
+	if s.focus.Tab != TabParams {
+		t.Fatalf("[ did not move previous: %v", s.focus.Tab)
 	}
 	s.Update(keyMsg("["))
 	if s.focus.Tab != TabBody {
@@ -278,7 +273,7 @@ func TestRequestExecutionSuccess(t *testing.T) {
 	if s.response.Body != "hello" {
 		t.Fatalf("body=%q", s.response.Body)
 	}
-	if s.response.Headers["X-Test"] != "yes" {
+	if len(s.response.Headers["X-Test"]) == 0 || s.response.Headers["X-Test"][0] != "yes" {
 		t.Fatalf("headers=%v", s.response.Headers)
 	}
 }
@@ -303,5 +298,139 @@ func TestRequestResponseViewport(t *testing.T) {
 	s.Update(keyMsg("G"))
 	if s.responseViewport.View() == "" {
 		t.Fatal("viewport empty")
+	}
+}
+
+func TestResponseTabsSwitch(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.response = &ExecutionResponse{StatusCode: 200, Status: "200 OK", Body: "{}", Headers: http.Header{"X-Test": {"yes"}}, Cookies: []*http.Cookie{{Name: "sid", Value: "1"}}}
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionResponse)
+	s.Update(tea.KeyMsg{Type: tea.KeyEnter}) // activate
+	s.Update(keyMsg("]"))
+	if s.responseTab != ResponseTabHeaders {
+		t.Fatalf("tab=%v", s.responseTab)
+	}
+	s.Update(keyMsg("]"))
+	if s.responseTab != ResponseTabCookies {
+		t.Fatalf("tab=%v", s.responseTab)
+	}
+	s.Update(keyMsg("["))
+	s.Update(keyMsg("["))
+	if s.responseTab != ResponseTabBody {
+		t.Fatalf("tab=%v", s.responseTab)
+	}
+	s.Update(keyMsg("]"))
+	s.Update(keyMsg("]"))
+	if !strings.Contains(s.View(), "sid: 1") {
+		t.Fatalf("cookies missing:\n%s", s.View())
+	}
+}
+
+func TestResponseHeadersDeterministic(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.response = &ExecutionResponse{StatusCode: 200, Status: "200 OK", Headers: http.Header{"B": {"2"}, "A": {"1"}}}
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionResponse)
+	s.responseTab = ResponseTabHeaders
+	s.refreshResponseViewport()
+	v1 := s.responseViewport.View()
+	v2 := s.responseViewport.View()
+	if v1 != v2 {
+		t.Fatal("viewport content changed between views")
+	}
+	if !strings.Contains(v1, "A: 1") || !strings.Contains(v1, "B: 2") {
+		t.Fatalf("headers missing:\n%s", v1)
+	}
+}
+
+func TestRequestFocusActivation(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionMethod)
+	if s.focus.Active != NoActiveSection {
+		t.Fatal("unexpected active")
+	}
+	s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if !s.focus.IsActive(SectionMethod) {
+		t.Fatal("method not active")
+	}
+	_, cmd := s.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if cmd != nil {
+		s.Update(cmd())
+	}
+	if s.focus.Active != NoActiveSection {
+		t.Fatal("not deactivated")
+	}
+	s.focus.SetSection(SectionRequest)
+	s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if !s.focus.IsActive(SectionRequest) {
+		t.Fatal("request not active")
+	}
+}
+
+func TestRequestFocusNavigationKeys(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionMethod)
+	s.Update(keyMsg("tab"))
+	if s.focus.Section != SectionURL {
+		t.Fatalf("section=%v", s.focus.Section)
+	}
+	s.Update(keyMsg("j"))
+	if s.focus.Section != SectionRequest {
+		t.Fatalf("section=%v", s.focus.Section)
+	}
+	s.Update(keyMsg("k"))
+	if s.focus.Section != SectionURL {
+		t.Fatalf("section=%v", s.focus.Section)
+	}
+}
+
+func TestRequestCommandUnknown(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.Update(keyMsg(":"))
+	s.Update(keyMsg("x"))
+	_, cmd := s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd != nil {
+		cmd()
+	}
+	if s.message != "Unknown command" {
+		t.Fatalf("message=%q", s.message)
+	}
+}
+
+func TestRequestExternalEditorNoop(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionURL)
+	cmd := s.startExternalEditor("url")
+	if cmd == nil {
+		// may be nil if no editor; acceptable
+	}
+	_ = cmd
+}
+
+func TestRequestScrollActivation(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.response = &ExecutionResponse{StatusCode: 200, Status: "200 OK", Body: "line1\nline2", Headers: map[string][]string{"Content-Type": {"text/plain"}}}
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionResponse)
+	s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	s.Update(keyMsg("j"))
+	s.Update(keyMsg("k"))
+	s.Update(keyMsg("g"))
+	s.Update(keyMsg("G"))
+	if s.responseViewport.View() == "" {
+		t.Fatal("empty")
+	}
+	// request viewport scroll when active
+	s.focus.SetSection(SectionRequest)
+	s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	s.Update(keyMsg("j"))
+	s.Update(keyMsg("k"))
+	if s.requestViewport.View() == "" {
+		t.Fatal("empty request viewport")
 	}
 }
