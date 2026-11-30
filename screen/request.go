@@ -694,7 +694,14 @@ func (s *RequestScreen) buildRequestTabContent() string {
 		if s.effective("body") == "" {
 			return "(empty body)"
 		}
-		return s.effective("body")
+		ct := ""
+		if raw := strings.TrimSpace(s.effective("headers")); raw != "" {
+			var headers map[string]string
+			if err := json.Unmarshal([]byte(raw), &headers); err == nil {
+				ct = headers["Content-Type"]
+			}
+		}
+		return highlightResponse(s.effective("body"), ct)
 	case TabParams:
 		if s.effective("query") == "" {
 			return "(no params)"
@@ -752,10 +759,11 @@ func (s *RequestScreen) buildResponseTabContent() string {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
+		keyStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("12")).Bold(true)
 		var b strings.Builder
 		for _, k := range keys {
 			for _, v := range s.response.Headers.Values(k) {
-				b.WriteString(k + ": " + v + "\n")
+				b.WriteString(keyStyle.Render(k) + ": " + v + "\n")
 			}
 		}
 		return strings.TrimRight(b.String(), "\n")
@@ -763,9 +771,10 @@ func (s *RequestScreen) buildResponseTabContent() string {
 		if len(s.response.Cookies) == 0 {
 			return "(no cookies)"
 		}
+		keyStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("12")).Bold(true)
 		var b strings.Builder
 		for _, c := range s.response.Cookies {
-			b.WriteString(c.Name + ": " + c.Value + "\n")
+			b.WriteString(keyStyle.Render(c.Name) + ": " + c.Value + "\n")
 		}
 		return strings.TrimRight(b.String(), "\n")
 	default:
