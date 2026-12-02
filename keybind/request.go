@@ -10,6 +10,7 @@ type RequestKeys struct {
 	helpModel help.Model
 
 	Help      key.Binding
+	Enter     key.Binding
 	NextFocus key.Binding
 	PrevFocus key.Binding
 	Escape    key.Binding
@@ -37,10 +38,11 @@ func NewRequestKeys() *RequestKeys {
 		helpModel: help.New(),
 
 		Help:      key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "keybinds")),
+		Enter:     key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "activate section/edit body")),
 		NextFocus: key.NewBinding(key.WithKeys("tab", "j"), key.WithHelp("tab/j", "next focus")),
 		PrevFocus: key.NewBinding(key.WithKeys("shift+tab", "k"), key.WithHelp("shift+tab/k", "previous focus")),
-		Escape:    key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back")),
-		Cancel:    key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "cancel")),
+		Escape:    key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "deactivate/back")),
+		Cancel:    key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "deactivate/cancel")),
 
 		ResponseFocus: key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "response")),
 		Execute:       key.NewBinding(key.WithKeys("ctrl+enter"), key.WithHelp("ctrl+enter", "execute request")),
@@ -57,17 +59,19 @@ func NewRequestKeys() *RequestKeys {
 }
 
 func (k *RequestKeys) ShortHelp() string {
-	return k.helpModel.ShortHelpView([]key.Binding{k.NextFocus, k.PrevFocus, k.Help, k.Escape})
+	return k.helpModel.ShortHelpView([]key.Binding{k.Enter, k.NextFocus, k.PrevFocus, k.Help, k.Escape})
 }
 
 func (k *RequestKeys) GetKeybinds() []KeyInfo {
 	return []KeyInfo{
 		{Key: "?", Help: "keybinds"},
-		{Key: "tab/j", Help: "next focusable section"},
-		{Key: "shift+tab/k", Help: "previous focusable section"},
-		{Key: "esc", Help: "back/clear request"},
+		{Key: "enter", Help: "activate section; again edits body"},
+		{Key: "tab/j", Help: "cycle sections when inactive"},
+		{Key: "shift+tab/k", Help: "cycle sections when inactive"},
+		{Key: "j/k", Help: "scroll active section"},
+		{Key: "esc", Help: "deactivate or clear request"},
 		{Key: "q", Help: "switch to collection or home"},
-		{Key: "ctrl+c", Help: "cancel in-flight request"},
+		{Key: "ctrl+c", Help: "deactivate or cancel request"},
 
 		{Key: "4", Help: "focus response"},
 		{Key: "y", Help: "yank focused value"},
@@ -77,7 +81,6 @@ func (k *RequestKeys) GetKeybinds() []KeyInfo {
 		{Key: "3", Help: "headers tab"},
 		{Key: "[", Help: "previous tab"},
 		{Key: "]", Help: "next tab"},
-		{Key: "j/k", Help: "scroll response"},
-		{Key: "g/G", Help: "response top/bottom"},
+		{Key: "g/G", Help: "active section top/bottom"},
 	}
 }

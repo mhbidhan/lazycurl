@@ -68,10 +68,12 @@ type RequestScreen struct {
 
 	requestViewport viewport.Model
 	requestContent  string
+	requestCursor   int
 	requestTab      RequestTab
 
 	responseViewport viewport.Model
 	responseContent  string
+	responseCursor   int
 	responseTab      ResponseTab
 }
 
@@ -166,11 +168,73 @@ func (s *RequestScreen) OpenRequest(msg chrome.OpenRequestMsg) {
 	s.kvSelected = make(map[string]int)
 	s.responseTab = ResponseTabBody
 	s.responseContent = ""
+	s.responseCursor = 0
 	s.requestTab = TabBody
 	s.requestContent = ""
+	s.requestCursor = 0
 	s.refreshRequestViewport()
 	s.refreshResponseViewport()
 	s.urlInput.Blur()
+}
+
+// deactivate clears scroll mode and refreshes both viewports so their cursor
+// markers disappear immediately.
+func (s *RequestScreen) deactivate() {
+	s.focus.Deactivate()
+	s.refreshRequestViewport()
+	s.refreshResponseViewport()
+}
+
+func (s *RequestScreen) resetRequestCursor() {
+	start, _ := requestCursorBounds(s.buildRequestTabContent())
+	s.requestCursor = start
+	s.requestViewport.SetYOffset(start)
+}
+
+func (s *RequestScreen) moveRequestCursor(delta int) {
+	start, end := requestCursorBounds(s.buildRequestTabContent())
+	s.setRequestCursor(min(max(s.requestCursor+delta, start), end))
+}
+
+func (s *RequestScreen) setRequestCursor(cursor int) {
+	start, end := requestCursorBounds(s.buildRequestTabContent())
+	s.requestCursor = min(max(cursor, start), end)
+	s.refreshRequestViewport()
+	s.ensureRequestCursorVisible()
+}
+
+func (s *RequestScreen) ensureRequestCursorVisible() {
+	h := s.requestViewport.Height
+	if h <= 0 {
+		return
+	}
+	offset := s.requestViewport.YOffset
+	if s.requestCursor < offset {
+		s.requestViewport.SetYOffset(s.requestCursor)
+	} else if s.requestCursor >= offset+h {
+		s.requestViewport.SetYOffset(s.requestCursor - h + 1)
+	}
+}
+
+func (s *RequestScreen) moveResponseCursor(delta int) {
+	end := max(len(strings.Split(s.buildResponseTabContent(), "\n"))-1, 0)
+	s.setResponseCursor(min(max(s.responseCursor+delta, 0), end))
+}
+
+func (s *RequestScreen) setResponseCursor(cursor int) {
+	end := max(len(strings.Split(s.buildResponseTabContent(), "\n"))-1, 0)
+	s.responseCursor = min(max(cursor, 0), end)
+	s.refreshResponseViewport()
+	h := s.responseViewport.Height
+	if h <= 0 {
+		return
+	}
+	offset := s.responseViewport.YOffset
+	if s.responseCursor < offset {
+		s.responseViewport.SetYOffset(s.responseCursor)
+	} else if s.responseCursor >= offset+h {
+		s.responseViewport.SetYOffset(s.responseCursor - h + 1)
+	}
 }
 
 func (s *RequestScreen) Init() tea.Cmd { return nil }
@@ -218,6 +282,37 @@ func (s *RequestScreen) View() string {
 	return fillScreen(s.width, s.height, lipgloss.JoinVertical(lipgloss.Top, content, helpLine))
 }
 
+// withCursorAt marks one content line while a viewport is in scroll mode. The
+// marker lives inside the content, not in the pane title.
+func withCursorAt(content string, cursor int) string {
+	if content == "" {
+		return "▌"
+	}
+	lines := strings.Split(content, "\n")
+	if cursor < 0 {
+		cursor = 0
+	}
+	if cursor >= len(lines) {
+		cursor = len(lines) - 1
+	}
+	lines[cursor] = "▌" + lines[cursor]
+	return strings.Join(lines, "\n")
+}
+
+func requestCursorBounds(content string) (int, int) {
+	lines := strings.Split(content, "\n")
+	start := 0
+	for start < len(lines) {
+		line := lines[start]
+		if strings.HasPrefix(line, "Type: ") || strings.HasPrefix(line, "Raw: ") || strings.HasPrefix(line, "-----") {
+			start++
+			continue
+		}
+		break
+	}
+	return start, max(len(lines)-1, start)
+}
+
 func (s *RequestScreen) refreshRequestViewport() {
 	topHeight := 12
 	remaining := max(s.paneHeight-topHeight, 1)
@@ -230,10 +325,19 @@ func (s *RequestScreen) refreshRequestViewport() {
 		rw = cw
 		rh = remaining
 	}
-	s.requestViewport.Width = max(rw-4, 1)
+	width := max(rw-4, 1)
+	if s.focus.IsActive(SectionRequest) {
+		width = max(width-1, 1)
+	}
+	s.requestViewport.Width = width
 	s.requestViewport.Height = max(rh-3, 1)
 
 	content := s.buildRequestTabContent()
+	start, end := requestCursorBounds(content)
+	s.requestCursor = min(max(s.requestCursor, start), end)
+	if s.focus.IsActive(SectionRequest) {
+		content = withCursorAt(content, s.requestCursor)
+	}
 	if s.requestContent != content {
 		s.requestViewport.SetContent(content)
 		s.requestContent = content
@@ -247,37 +351,14 @@ func (s *RequestScreen) buildRequestTabContent() string {
 		if bodyType == "" {
 			bodyType = "none"
 		}
-		types := []string{"none", "form-data", "x-www-form-urlencoded", "raw", "binary"}
 		var b strings.Builder
-		b.WriteString("Type: ")
-		for i, t := range types {
-			if i > 0 {
-				b.WriteString(" | ")
-			}
-			if t == bodyType {
-				b.WriteString("[" + t + "]")
-			} else {
-				b.WriteString(t)
-			}
-		}
-		b.WriteString("\n")
+		b.WriteString("Type: " + bodyType + "\n")
 		if bodyType == "raw" {
 			rawType := s.effective("bodyRawType")
 			if rawType == "" {
 				rawType = "json"
 			}
-			b.WriteString("Raw: ")
-			for i, t := range []string{"json", "text", "html"} {
-				if i > 0 {
-					b.WriteString(" | ")
-				}
-				if t == rawType {
-					b.WriteString("[" + t + "]")
-				} else {
-					b.WriteString(t)
-				}
-			}
-			b.WriteString("\n")
+			b.WriteString("Raw: " + rawType + "\n")
 			b.WriteString(strings.Repeat("-", 40) + "\n")
 			if s.effective("body") == "" {
 				b.WriteString("(empty body)")
@@ -361,10 +442,18 @@ func (s *RequestScreen) refreshResponseViewport() {
 		ch := max(remaining/2, 1)
 		rh = max(remaining-ch, 1)
 	}
-	s.responseViewport.Width = max(rw-4, 1)
+	width := max(rw-4, 1)
+	if s.focus.IsActive(SectionResponse) {
+		width = max(width-1, 1)
+	}
+	s.responseViewport.Width = width
 	s.responseViewport.Height = max(rh-4, 1)
 
 	content := s.buildResponseTabContent()
+	s.responseCursor = min(max(s.responseCursor, 0), max(len(strings.Split(content, "\n"))-1, 0))
+	if s.focus.IsActive(SectionResponse) {
+		content = withCursorAt(content, s.responseCursor)
+	}
 	if s.responseContent != content {
 		s.responseViewport.SetContent(content)
 		s.responseContent = content

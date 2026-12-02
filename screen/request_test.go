@@ -632,8 +632,17 @@ func TestRequestBodyEnterOpensEditor(t *testing.T) {
 
 	_, cmd := s.Update(tea.KeyMsg{Type: tea.KeyCtrlM})
 	_ = cmd
+	if !s.focus.IsActive(SectionRequest) {
+		t.Fatal("first enter did not activate request section")
+	}
+	if s.editorPath != "" {
+		t.Fatal("first enter should not open editor")
+	}
+
+	_, cmd = s.Update(tea.KeyMsg{Type: tea.KeyCtrlM})
+	_ = cmd
 	if s.editorPath == "" {
-		t.Fatal("enter did not open editor")
+		t.Fatal("second enter did not open editor")
 	}
 	data, err := os.ReadFile(s.editorPath)
 	if err != nil {
@@ -664,5 +673,126 @@ func TestRequestEditorFinishRefreshesBody(t *testing.T) {
 	}
 	if !strings.Contains(s.requestContent, "new") {
 		t.Fatalf("stale viewport content: %q", s.requestContent)
+	}
+}
+
+func TestRequestSectionActivationCycle(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionURL)
+
+	// Inactive j/k cycles sections.
+	s.Update(keyMsg("j"))
+	if s.focus.Section != SectionRequest {
+		t.Fatalf("section=%v", s.focus.Section)
+	}
+	if s.focus.IsActive(SectionRequest) {
+		t.Fatal("section unexpectedly active")
+	}
+
+	// First enter activates and j scrolls instead of cycling.
+	s.Update(tea.KeyMsg{Type: tea.KeyCtrlM})
+	if !s.focus.IsActive(SectionRequest) {
+		t.Fatal("enter did not activate")
+	}
+	s.Update(keyMsg("j"))
+	if s.focus.Section != SectionRequest {
+		t.Fatalf("active j changed section to %v", s.focus.Section)
+	}
+
+	// Esc deactivates and j cycles again.
+	s.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if s.focus.Active != NoActiveSection {
+		t.Fatal("esc did not deactivate")
+	}
+	s.Update(keyMsg("j"))
+	if s.focus.Section != SectionResponse {
+		t.Fatalf("section=%v", s.focus.Section)
+	}
+
+	// Ctrl+C deactivates too.
+	s.Update(tea.KeyMsg{Type: tea.KeyCtrlM})
+	if !s.focus.IsActive(SectionResponse) {
+		t.Fatal("enter did not activate response")
+	}
+	s.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if s.focus.Active != NoActiveSection {
+		t.Fatal("ctrl+c did not deactivate")
+	}
+}
+
+func TestRequestScrollModeCursor(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.focus.SetTab(TabBody)
+	s.temp["bodyType"] = "raw"
+	s.temp["bodyRawType"] = "json"
+	s.temp["body"] = "line1\nline2\nline3"
+	s.refreshRequestViewport()
+
+	if strings.Contains(s.requestContent, "▌") {
+		t.Fatal("inactive request content showed scroll cursor")
+	}
+	s.Update(tea.KeyMsg{Type: tea.KeyCtrlM})
+	if s.requestCursor != 3 {
+		t.Fatalf("cursor=%d, want first body line 3", s.requestCursor)
+	}
+	lines := strings.Split(s.requestContent, "\n")
+	if len(lines) <= s.requestCursor || !strings.HasPrefix(lines[s.requestCursor], "▌") {
+		t.Fatalf("cursor not on first body line: %q", s.requestContent)
+	}
+	for i := 0; i < s.requestCursor; i++ {
+		if strings.HasPrefix(lines[i], "▌") {
+			t.Fatalf("cursor appeared above the divider: %q", s.requestContent)
+		}
+	}
+	if strings.Contains(s.View(), "▸ Request") {
+		t.Fatal("scroll cursor leaked into the pane title")
+	}
+
+	s.Update(keyMsg("j"))
+	if s.requestCursor != 4 {
+		t.Fatalf("cursor=%d, want 4", s.requestCursor)
+	}
+	s.Update(keyMsg("G"))
+	if s.requestCursor != 5 {
+		t.Fatalf("cursor=%d, want bottom line 5", s.requestCursor)
+	}
+	s.Update(keyMsg("g"))
+	if s.requestCursor != 3 {
+		t.Fatalf("cursor=%d, want top body line 3", s.requestCursor)
+	}
+
+	s.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if strings.Contains(s.requestContent, "▌") {
+		t.Fatal("deactivated request content kept scroll cursor")
+	}
+
+	s.response = &ExecutionResponse{StatusCode: 200, Body: "line1\nline2\nline3"}
+	s.focus.SetSection(SectionResponse)
+	s.Update(tea.KeyMsg{Type: tea.KeyCtrlM})
+	if s.responseCursor != 0 {
+		t.Fatalf("response cursor=%d, want 0", s.responseCursor)
+	}
+	s.Update(keyMsg("j"))
+	if s.responseCursor != 1 {
+		t.Fatalf("response cursor=%d, want 1", s.responseCursor)
+	}
+}
+
+func TestRequestBodyTypeShowsOnlyActive(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.focus.SetTab(TabBody)
+	s.temp["bodyType"] = "form-data"
+	s.refreshRequestViewport()
+
+	if !strings.Contains(s.requestContent, "Type: form-data") {
+		t.Fatalf("active body type missing: %q", s.requestContent)
+	}
+	if strings.Contains(s.requestContent, "none |") || strings.Contains(s.requestContent, "| raw") {
+		t.Fatalf("inactive body types still listed: %q", s.requestContent)
 	}
 }

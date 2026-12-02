@@ -28,7 +28,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.pm.Close(id)
 		}
 		if s.focus.Active != NoActiveSection {
-			s.focus.Deactivate()
+			s.deactivate()
 		}
 		return s, nil
 	}
@@ -241,21 +241,23 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		if s.focus.Section == SectionRequest {
-			// Enter on the raw body opens the external editor with the
-			// current buffer, matching the explicit edit action.
-			if s.focus.Tab == TabBody && s.effective("bodyType") == "raw" {
-				s.focus.Activate()
-				return s, s.startExternalEditor("body")
-			}
+			// First enter activates scrolling; enter again edits the active
+			// section's content.
 			if !s.focus.IsActive(SectionRequest) {
+				s.resetRequestCursor()
 				s.focus.Activate()
 				s.refreshRequestViewport()
 				return s, nil
+			}
+			if s.focus.Tab == TabBody && s.effective("bodyType") == "raw" {
+				return s, s.startExternalEditor("body")
 			}
 			return s, nil
 		}
 		if s.focus.Section == SectionResponse {
 			s.focus.Activate()
+			s.responseCursor = 0
+			s.responseViewport.GotoTop()
 			s.refreshResponseViewport()
 			return s, nil
 		}
@@ -271,32 +273,52 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if s.focus.RequestFocused() && s.focus.Section == SectionResponse && s.focus.IsActive(SectionResponse) {
 		switch keyMsg.String() {
 		case "j":
-			s.responseViewport.ScrollDown(1)
+			s.moveResponseCursor(1)
 			return s, nil
 		case "k":
-			s.responseViewport.ScrollUp(1)
+			s.moveResponseCursor(-1)
 			return s, nil
 		case "g":
-			s.responseViewport.GotoTop()
+			s.setResponseCursor(0)
 			return s, nil
 		case "G":
-			s.responseViewport.GotoBottom()
+			s.setResponseCursor(max(len(strings.Split(s.buildResponseTabContent(), "\n"))-1, 0))
 			return s, nil
 		}
 	}
 	if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.focus.IsActive(SectionRequest) {
+		field := s.kvFieldName()
 		switch keyMsg.String() {
 		case "j":
-			s.requestViewport.ScrollDown(1)
+			if field != "" {
+				rows := s.currentKVRows()
+				idx := s.kvSelectedIndex()
+				if idx < len(rows)-1 {
+					s.setKVSelected(idx + 1)
+					s.refreshRequestViewport()
+				}
+				return s, nil
+			}
+			s.moveRequestCursor(1)
 			return s, nil
 		case "k":
-			s.requestViewport.ScrollUp(1)
+			if field != "" {
+				idx := s.kvSelectedIndex()
+				if idx > 0 {
+					s.setKVSelected(idx - 1)
+					s.refreshRequestViewport()
+				}
+				return s, nil
+			}
+			s.moveRequestCursor(-1)
 			return s, nil
 		case "g":
-			s.requestViewport.GotoTop()
+			start, _ := requestCursorBounds(s.buildRequestTabContent())
+			s.setRequestCursor(start)
 			return s, nil
 		case "G":
-			s.requestViewport.GotoBottom()
+			_, end := requestCursorBounds(s.buildRequestTabContent())
+			s.setRequestCursor(end)
 			return s, nil
 		}
 	}
@@ -329,6 +351,11 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		model, cmd := s.explorer.Update(msg)
 		s.explorer = model.(*ExplorerScreen)
 		return s, wrapCmd(cmd, s.convertBack)
+	case keyMsg.Type == tea.KeyCtrlC:
+		if s.focus.RequestFocused() && s.focus.Active != NoActiveSection {
+			s.deactivate()
+		}
+		return s, nil
 	case key.Matches(keyMsg, kb.Escape) || keyMsg.String() == "q":
 		isQ := keyMsg.String() == "q"
 		if isQ {
@@ -339,7 +366,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, func() tea.Msg { return BackToHomeMsg{} }
 		}
 		if s.focus.RequestFocused() && s.focus.Active != NoActiveSection {
-			s.focus.Deactivate()
+			s.deactivate()
 			return s, nil
 		}
 		if s.focus.RequestFocused() {
@@ -412,25 +439,6 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		return s, nil
-	case keyMsg.String() == "j":
-		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && (s.focus.Tab == TabParams || s.focus.Tab == TabHeaders || (s.focus.Tab == TabBody && (s.effective("bodyType") == "form-data" || s.effective("bodyType") == "x-www-form-urlencoded"))) {
-			rows := s.currentKVRows()
-			idx := s.kvSelectedIndex()
-			if idx < len(rows)-1 {
-				s.setKVSelected(idx + 1)
-				s.refreshRequestViewport()
-			}
-			return s, nil
-		}
-	case keyMsg.String() == "k":
-		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && (s.focus.Tab == TabParams || s.focus.Tab == TabHeaders || (s.focus.Tab == TabBody && (s.effective("bodyType") == "form-data" || s.effective("bodyType") == "x-www-form-urlencoded"))) {
-			idx := s.kvSelectedIndex()
-			if idx > 0 {
-				s.setKVSelected(idx - 1)
-				s.refreshRequestViewport()
-			}
-			return s, nil
-		}
 	case keyMsg.String() == "e":
 		if !s.focus.RequestFocused() {
 			return s, nil
@@ -516,19 +524,19 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case key.Matches(keyMsg, kb.TabBody):
 		if s.focus.RequestFocused() {
 			s.focus.SetSection(SectionMethod)
-			s.focus.Deactivate()
+			s.deactivate()
 		}
 		return s, nil
 	case key.Matches(keyMsg, kb.TabParams):
 		if s.focus.RequestFocused() {
 			s.focus.SetSection(SectionURL)
-			s.focus.Deactivate()
+			s.deactivate()
 		}
 		return s, nil
 	case key.Matches(keyMsg, kb.TabHeaders):
 		if s.focus.RequestFocused() {
 			s.focus.SetSection(SectionRequest)
-			s.focus.Deactivate()
+			s.deactivate()
 		}
 		return s, nil
 	case key.Matches(keyMsg, kb.PrevTab):

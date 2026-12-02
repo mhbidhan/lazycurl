@@ -74,13 +74,17 @@ Opening a request with `enter` opens a split view: the collection explorer keeps
 30% of the width and the request panel takes the remaining 70%. The request
 panel shows method, URL, tabs, the active tab content, and the response. Tab
 content and response render side by side when the panel is wide enough,
-otherwise they stack. Editing text values is out of scope for this phase;
-sections are focusable and display request data.
+otherwise they stack. Raw request bodies open in `$EDITOR`; params and
+headers use structured key/value tables.
 
 | Key                            | Action                                          |
 | ------------------------------ | ----------------------------------------------- |
-| `tab` / `j`                    | next focusable section                          |
-| `shift+tab` / `k`              | previous focusable section                      |
+| `tab` / `j`                    | next section when inactive                      |
+| `shift+tab` / `k`              | previous section when inactive                  |
+| `enter`                        | activate section; press again to edit the body  |
+| `esc` / `ctrl+c`               | deactivate section (or clear/cancel request)    |
+| `j` / `k`                      | scroll the active section or move table rows    |
+| `g` / `G`                      | jump to top/bottom of the active section        |
 | `q`                            | switch to collection pane, or home if no request |
 | `ctrl+m`                       | focus method; `enter` opens method picker       |
 | `ctrl+l`                       | focus URL                                       |
@@ -89,8 +93,6 @@ sections are focusable and display request data.
 | `[` / `]`                      | previous / next tab                             |
 | `y`                            | yank focused URL, body, or response             |
 | `ctrl+enter`                   | execute the focused request                     |
-| `ctrl+c`                       | cancel an in-flight request                     |
-| `esc`                          | clear or close request                          |
 | `?`                            | keybinds popup                                  |
 
 ## Develop
