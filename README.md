@@ -16,9 +16,9 @@ navigation. The product goal, coding guidelines and guardrails are in
   rename, delete, mark to move or copy, paste and reorder nodes. Directories may
   contain other nodes; requests are leaves.
 
-Request editing, sending HTTP calls and viewing responses are **not implemented
-yet**. Request fields have persisted defaults, but only the tree can be edited
-today.
+Request editing, sending HTTP calls, and viewing responses live in the request
+panel. Method, URL, request, and response are separate chromes; request fields
+can be edited and saved, and requests can be executed against HTTP endpoints.
 
 ## Keys
 
@@ -71,16 +71,17 @@ without re-marking.
 ## Request panel
 
 Opening a request with `enter` opens a split view: the collection explorer keeps
-30% of the width and the request panel takes the remaining 70%. The request
-panel shows method, URL, tabs, the active tab content, and the response. Tab
-content and response render side by side when the panel is wide enough,
-otherwise they stack. Raw request bodies open in `$EDITOR`; params and
-headers use structured key/value tables.
+30% of the width and the request panel takes the remaining 70%. Method and URL
+share the top row; request and response fill the remaining height. Request and
+response render side by side at `width >= 82`, otherwise they stack; very narrow
+top rows stack method above URL. Raw request bodies open in `$EDITOR`; params,
+headers, and form bodies use structured key/value tables.
 
 | Key                            | Action                                          |
 | ------------------------------ | ----------------------------------------------- |
 | `tab` / `j`                    | next section when inactive                      |
 | `shift+tab` / `k`              | previous section when inactive                  |
+| `h` / `l`                      | focus left / right in the current row           |
 | `enter`                        | activate section; press again to edit the body  |
 | `esc` / `ctrl+c`               | deactivate section (or clear/cancel request)    |
 | `j` / `k`                      | scroll the active section or move table rows    |
