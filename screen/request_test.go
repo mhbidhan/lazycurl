@@ -25,7 +25,7 @@ func newRequestScreen(t *testing.T) (*RequestScreen, store.Collection, store.Nod
 	}
 	if node.RequestID != nil {
 		if err := db.Model(&store.Request{}).Where("id = ?", *node.RequestID).Updates(map[string]any{
-			"method": "POST", "url": "https://example.com", "body": "hello", "headers": `{"X":"y"}`, "query": `{"q":"1"}`,
+			"method": "POST", "url": "https://example.com", "body": "hello", "headers": `[{"key":"X","value":"y","type":"text","enabled":true}]`, "query": `[{"key":"q","value":"1","type":"text","enabled":true}]`,
 		}).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -432,5 +432,237 @@ func TestRequestScrollActivation(t *testing.T) {
 	s.Update(keyMsg("k"))
 	if s.requestViewport.View() == "" {
 		t.Fatal("empty request viewport")
+	}
+}
+
+func TestRequestBodyTypePicker(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.focus.SetTab(TabBody)
+	s.Update(keyMsg("t"))
+	if !s.pm.IsOpen() {
+		t.Fatal("picker not open")
+	}
+	// select form-data (index 1)
+	s.Update(keyMsg("j"))
+	_, cmd := s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd != nil {
+		s.Update(cmd())
+	}
+	if s.effective("bodyType") != "form-data" {
+		t.Fatalf("bodyType=%q", s.effective("bodyType"))
+	}
+}
+
+func TestRequestKVAddToggleDelete(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.focus.SetTab(TabParams)
+	s.temp["query"] = store.MarshalKeyValueFields([]store.KeyValueField{{Key: "a", Value: "1", Type: "text", Enabled: true}})
+	s.Update(keyMsg("a"))
+	rows, _ := store.ParseKeyValueFields(s.effective("query"))
+	if len(rows) != 2 {
+		t.Fatalf("rows=%d", len(rows))
+	}
+	s.Update(keyMsg(" "))
+	rows, _ = store.ParseKeyValueFields(s.effective("query"))
+	if rows[s.kvSelectedIndex()].Enabled {
+		t.Fatal("toggle did not disable")
+	}
+	s.Update(keyMsg("d"))
+	rows, _ = store.ParseKeyValueFields(s.effective("query"))
+	if len(rows) != 1 {
+		t.Fatalf("rows=%d", len(rows))
+	}
+}
+
+func TestRequestExecutionBodyTypes(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.request.Method = "POST"
+	s.request.URL = "http://example.com"
+	// none
+	s.temp["bodyType"] = "none"
+	s.temp["body"] = "ignored"
+	req, err := s.buildRequest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Body != nil && req.Body != http.NoBody {
+		t.Fatal("none should have no body")
+	}
+	// raw json
+	s.temp["bodyType"] = "raw"
+	s.temp["bodyRawType"] = "json"
+	s.temp["body"] = `{"a":1}`
+	req, err = s.buildRequest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Header.Get("Content-Type") != "application/json" {
+		t.Fatalf("ct=%q", req.Header.Get("Content-Type"))
+	}
+}
+
+func TestRequestBodyTypesBuild(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.request.Method = "POST"
+	s.request.URL = "http://example.com"
+	cases := []struct {
+		bodyType string
+		rawType  string
+		body     string
+	}{
+		{"none", "", ""},
+		{"raw", "json", `{"a":1}`},
+		{"raw", "text", "hello"},
+		{"raw", "html", "<b>x</b>"},
+		{"binary", "", ""},
+	}
+	for _, tc := range cases {
+		s.temp["bodyType"] = tc.bodyType
+		s.temp["bodyRawType"] = tc.rawType
+		s.temp["body"] = tc.body
+		req, err := s.buildRequest()
+		if err != nil {
+			// binary missing path may error; acceptable
+			continue
+		}
+		if tc.bodyType == "raw" && req.Header.Get("Content-Type") == "" {
+			t.Fatalf("missing content type for %s", tc.bodyType)
+		}
+	}
+}
+
+func TestRequestKVOperations(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.focus.SetTab(TabParams)
+	s.temp["query"] = store.MarshalKeyValueFields([]store.KeyValueField{{Key: "a", Value: "1", Type: "text", Enabled: true}})
+	// add
+	s.Update(keyMsg("a"))
+	// toggle
+	s.Update(keyMsg(" "))
+	// delete
+	s.Update(keyMsg("d"))
+	rows, _ := store.ParseKeyValueFields(s.effective("query"))
+	if len(rows) != 1 {
+		t.Fatalf("rows=%d", len(rows))
+	}
+}
+
+func TestRequestExternalEditorBody(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.focus.SetTab(TabBody)
+	s.temp["bodyType"] = "raw"
+	s.temp["bodyRawType"] = "json"
+	s.temp["body"] = "{}"
+	cmd := s.startExternalEditor("body")
+	if cmd == nil {
+		t.Fatal("no cmd")
+	}
+	if s.editorPath == "" {
+		t.Fatal("no path")
+	}
+	os.Remove(s.editorPath)
+}
+
+func TestRequestBodyTypePickerOpens(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.focus.SetTab(TabBody)
+	s.Update(keyMsg("t"))
+	if !s.pm.IsOpen() {
+		t.Fatal("picker not open")
+	}
+}
+
+func TestRequestRawTypePickerOpens(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.focus.SetTab(TabBody)
+	s.temp["bodyType"] = "raw"
+	s.Update(keyMsg("r"))
+	if !s.pm.IsOpen() {
+		t.Fatal("picker not open")
+	}
+}
+
+func TestRequestBinaryPathPrompt(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.focus.SetTab(TabBody)
+	s.temp["bodyType"] = "binary"
+	s.Update(keyMsg("e"))
+	if !s.pm.IsOpen() {
+		t.Fatal("prompt not open")
+	}
+}
+
+func TestRequestFormURLEncodedBuild(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.request.Method = "POST"
+	s.request.URL = "http://example.com"
+	s.temp["bodyType"] = "x-www-form-urlencoded"
+	s.temp["bodyURLEncoded"] = store.MarshalKeyValueFields([]store.KeyValueField{{Key: "a", Value: "1", Type: "text", Enabled: true}})
+	req, err := s.buildRequest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
+		t.Fatalf("ct=%q", req.Header.Get("Content-Type"))
+	}
+}
+
+func TestRequestBodyEnterOpensEditor(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.focus.SetTab(TabBody)
+	s.temp["bodyType"] = "raw"
+	s.temp["bodyRawType"] = "json"
+	s.temp["body"] = `{"a":1}`
+
+	_, cmd := s.Update(tea.KeyMsg{Type: tea.KeyCtrlM})
+	_ = cmd
+	if s.editorPath == "" {
+		t.Fatal("enter did not open editor")
+	}
+	data, err := os.ReadFile(s.editorPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != `{"a":1}` {
+		t.Fatalf("buffer=%q", string(data))
+	}
+	os.Remove(s.editorPath)
+}
+
+func TestRequestEditorFinishRefreshesBody(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.focus.SetTab(TabBody)
+	s.temp["bodyType"] = "raw"
+	s.temp["bodyRawType"] = "json"
+	s.temp["body"] = `{"old":true}`
+
+	path := t.TempDir() + "/body.json"
+	if err := os.WriteFile(path, []byte("{\"new\":true}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s.Update(EditorFinishedMsg{Field: "body", Path: path})
+	if s.effective("body") != `{"new":true}` {
+		t.Fatalf("effective body=%q", s.effective("body"))
+	}
+	if !strings.Contains(s.requestContent, "new") {
+		t.Fatalf("stale viewport content: %q", s.requestContent)
 	}
 }

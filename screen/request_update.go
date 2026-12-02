@@ -41,6 +41,43 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, nil
 	}
 
+	if ev, ok := msg.(chrome.PickerSelectedMsg); ok {
+		id, _ := s.pm.Active()
+		if id != "" {
+			s.pm.Close(id)
+		}
+		switch id {
+		case requestBodyTypePopup:
+			s.temp["bodyType"] = ev.Value
+			if ev.Value == "raw" && s.effective("bodyRawType") == "" {
+				s.temp["bodyRawType"] = "json"
+			}
+		case requestRawTypePopup:
+			s.temp["bodyRawType"] = ev.Value
+		}
+		s.refreshRequestViewport()
+		return s, nil
+	}
+
+	if ev, ok := msg.(chrome.NamePromptEvent); ok {
+		if s.pendingKV != "" {
+			rows, _ := store.ParseKeyValueFields(s.effective(s.pendingKV))
+			if s.pendingRow >= 0 && s.pendingRow < len(rows) {
+				if s.pendingCol == 0 {
+					rows[s.pendingRow].Key = ev.Value
+				} else {
+					rows[s.pendingRow].Value = ev.Value
+				}
+				s.setKVRows(s.pendingKV, rows)
+			}
+			s.pendingKV = ""
+		} else if s.pendingKV == "body" {
+			s.temp["body"] = ev.Value
+		}
+		s.refreshRequestViewport()
+		return s, nil
+	}
+
 	if ev, ok := msg.(EditorFinishedMsg); ok {
 		if ev.Err != nil {
 			os.Remove(ev.Path)
@@ -65,6 +102,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			delete(s.temp, ev.Field)
 			s.message = "No changes"
 		}
+		s.refreshRequestViewport()
 		return s, nil
 	}
 
@@ -114,9 +152,6 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if s.editField == "url" {
 				s.urlInput, cmd = s.urlInput.Update(msg)
 				s.temp["url"] = s.urlInput.Value()
-			} else {
-				s.bodyArea, cmd = s.bodyArea.Update(msg)
-				s.temp["body"] = s.bodyArea.Value()
 			}
 			return s, cmd
 		}
@@ -158,9 +193,6 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if s.editField == "url" {
 			s.urlInput, cmd = s.urlInput.Update(msg)
 			s.temp["url"] = s.urlInput.Value()
-		} else {
-			s.bodyArea, cmd = s.bodyArea.Update(msg)
-			s.temp["body"] = s.bodyArea.Value()
 		}
 		return s, cmd
 	}
@@ -195,8 +227,8 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	// ctrl+m is reported as KeyCtrlM by Bubble Tea, but its string form is
 	// "enter", so match the key type directly. In the explorer this opens the
-	// selected request; in the request panel it focuses or activates the
-	// method picker.
+	// selected request; in the request panel it focuses sections and opens the
+	// raw body editor.
 	if keyMsg.Type == tea.KeyCtrlM {
 		if s.focus.ExplorerFocused() {
 			model, cmd := s.explorer.Update(msg)
@@ -209,13 +241,16 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		if s.focus.Section == SectionRequest {
+			// Enter on the raw body opens the external editor with the
+			// current buffer, matching the explicit edit action.
+			if s.focus.Tab == TabBody && s.effective("bodyType") == "raw" {
+				s.focus.Activate()
+				return s, s.startExternalEditor("body")
+			}
 			if !s.focus.IsActive(SectionRequest) {
 				s.focus.Activate()
 				s.refreshRequestViewport()
 				return s, nil
-			}
-			if s.focus.Tab == TabBody {
-				s.enterEdit("body")
 			}
 			return s, nil
 		}
@@ -320,13 +355,129 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.focus.SetPane(PaneRequest)
 		s.focus.SetSection(SectionResponse)
 		return s, nil
-	case key.Matches(keyMsg, kb.ExternalEditor):
-		if s.focus.RequestFocused() {
-			if s.focus.Section == SectionURL {
-				return s, s.startExternalEditor("url")
+	case keyMsg.String() == "t":
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.focus.Tab == TabBody {
+			s.pm.Open(requestBodyTypePopup)
+		}
+		return s, nil
+	case keyMsg.String() == "r":
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.focus.Tab == TabBody && s.effective("bodyType") == "raw" {
+			s.pm.Open(requestRawTypePopup)
+		}
+		return s, nil
+	case keyMsg.String() == "a":
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && (s.focus.Tab == TabParams || s.focus.Tab == TabHeaders || (s.focus.Tab == TabBody && (s.effective("bodyType") == "form-data" || s.effective("bodyType") == "x-www-form-urlencoded"))) {
+			field := s.kvFieldName()
+			if field != "" {
+				rows := s.currentKVRows()
+				rows = append(rows, store.KeyValueField{Key: "", Value: "", Type: "text", Enabled: true})
+				s.setKVRows(field, rows)
+				s.setKVSelected(len(rows) - 1)
+				s.refreshRequestViewport()
 			}
-			if s.focus.Section == SectionRequest && s.focus.Tab == TabBody {
-				return s, s.startExternalEditor("body")
+		}
+		return s, nil
+	case keyMsg.String() == "d":
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && (s.focus.Tab == TabParams || s.focus.Tab == TabHeaders || (s.focus.Tab == TabBody && (s.effective("bodyType") == "form-data" || s.effective("bodyType") == "x-www-form-urlencoded"))) {
+			field := s.kvFieldName()
+			if field != "" {
+				rows := s.currentKVRows()
+				idx := s.kvSelectedIndex()
+				if idx >= 0 && idx < len(rows) {
+					rows = append(rows[:idx], rows[idx+1:]...)
+					if idx >= len(rows) && len(rows) > 0 {
+						idx = len(rows) - 1
+					}
+					if len(rows) == 0 {
+						idx = 0
+					}
+					s.setKVRows(field, rows)
+					s.setKVSelected(idx)
+					s.refreshRequestViewport()
+				}
+			}
+		}
+		return s, nil
+	case keyMsg.String() == " ":
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && (s.focus.Tab == TabParams || s.focus.Tab == TabHeaders || (s.focus.Tab == TabBody && (s.effective("bodyType") == "form-data" || s.effective("bodyType") == "x-www-form-urlencoded"))) {
+			field := s.kvFieldName()
+			if field != "" {
+				rows := s.currentKVRows()
+				idx := s.kvSelectedIndex()
+				if idx >= 0 && idx < len(rows) {
+					rows[idx].Enabled = !rows[idx].Enabled
+					s.setKVRows(field, rows)
+					s.refreshRequestViewport()
+				}
+			}
+		}
+		return s, nil
+	case keyMsg.String() == "j":
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && (s.focus.Tab == TabParams || s.focus.Tab == TabHeaders || (s.focus.Tab == TabBody && (s.effective("bodyType") == "form-data" || s.effective("bodyType") == "x-www-form-urlencoded"))) {
+			rows := s.currentKVRows()
+			idx := s.kvSelectedIndex()
+			if idx < len(rows)-1 {
+				s.setKVSelected(idx + 1)
+				s.refreshRequestViewport()
+			}
+			return s, nil
+		}
+	case keyMsg.String() == "k":
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && (s.focus.Tab == TabParams || s.focus.Tab == TabHeaders || (s.focus.Tab == TabBody && (s.effective("bodyType") == "form-data" || s.effective("bodyType") == "x-www-form-urlencoded"))) {
+			idx := s.kvSelectedIndex()
+			if idx > 0 {
+				s.setKVSelected(idx - 1)
+				s.refreshRequestViewport()
+			}
+			return s, nil
+		}
+	case keyMsg.String() == "e":
+		if !s.focus.RequestFocused() {
+			return s, nil
+		}
+		if s.focus.Section == SectionURL {
+			return s, s.startExternalEditor("url")
+		}
+		if s.focus.Section == SectionRequest {
+			switch s.focus.Tab {
+			case TabBody:
+				if s.effective("bodyType") == "raw" {
+					return s, s.startExternalEditor("body")
+				}
+				if s.effective("bodyType") == "binary" {
+					s.pendingKV = "body"
+					prompt := chrome.NewNamePromptPopup("Path: ", s.effective("body"))
+					prompt.SetSize(s.width, s.height)
+					s.pm.Register(requestNamePopup, prompt)
+					s.pm.Open(requestNamePopup)
+				}
+				if s.effective("bodyType") == "form-data" || s.effective("bodyType") == "x-www-form-urlencoded" {
+					field := s.kvFieldName()
+					rows := s.currentKVRows()
+					idx := s.kvSelectedIndex()
+					if field != "" && idx >= 0 && idx < len(rows) {
+						s.pendingKV = field
+						s.pendingRow = idx
+						s.pendingCol = 1
+						prompt := chrome.NewNamePromptPopup("Value: ", rows[idx].Value)
+						prompt.SetSize(s.width, s.height)
+						s.pm.Register(requestNamePopup, prompt)
+						s.pm.Open(requestNamePopup)
+					}
+				}
+			case TabParams, TabHeaders:
+				field := s.kvFieldName()
+				rows := s.currentKVRows()
+				idx := s.kvSelectedIndex()
+				if field != "" && idx >= 0 && idx < len(rows) {
+					s.pendingKV = field
+					s.pendingRow = idx
+					s.pendingCol = 1
+					prompt := chrome.NewNamePromptPopup("Value: ", rows[idx].Value)
+					prompt.SetSize(s.width, s.height)
+					s.pm.Register(requestNamePopup, prompt)
+					s.pm.Open(requestNamePopup)
+				}
 			}
 		}
 		return s, nil

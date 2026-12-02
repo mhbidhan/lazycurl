@@ -2,11 +2,10 @@ package screen
 
 import (
 	"context"
-	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
@@ -20,8 +19,11 @@ import (
 )
 
 const (
-	requestHelpPopup   chrome.PopupID = "request_help"
-	requestMethodPopup chrome.PopupID = "request_method"
+	requestHelpPopup     chrome.PopupID = "request_help"
+	requestMethodPopup   chrome.PopupID = "request_method"
+	requestBodyTypePopup chrome.PopupID = "request_body_type"
+	requestRawTypePopup  chrome.PopupID = "request_raw_type"
+	requestNamePopup     chrome.PopupID = "request_name"
 )
 
 // RequestScreen hosts the explorer pane and request panel side by side.
@@ -55,9 +57,14 @@ type RequestScreen struct {
 	mode      int
 	editField string
 	urlInput  textinput.Model
-	bodyArea  textarea.Model
 	temp      map[string]string
 	command   string
+
+	kvSelected map[string]int
+	kvField    int
+	pendingKV  string
+	pendingRow int
+	pendingCol int
 
 	requestViewport viewport.Model
 	requestContent  string
@@ -84,14 +91,18 @@ func NewRequestScreen(db *gorm.DB, coll store.Collection, node store.Node, w, h 
 
 	urlInput := textinput.New()
 	urlInput.Placeholder = "https://example.com"
-	bodyArea := textarea.New()
-	bodyArea.Placeholder = "request body"
 
 	pm := chrome.NewPopupManager()
 	helpPopup := chrome.NewHelpPopup(keys.GetKeybinds(), 40, 12)
 	methodPicker := chrome.NewMethodPicker()
+	bodyTypePicker := chrome.NewPicker("Body type", []string{"none", "form-data", "x-www-form-urlencoded", "raw", "binary"})
+	rawTypePicker := chrome.NewPicker("Raw type", []string{"json", "text", "html"})
+	namePrompt := chrome.NewNamePromptPopup("Value: ", "")
 	pm.Register(requestHelpPopup, helpPopup)
 	pm.Register(requestMethodPopup, methodPicker)
+	pm.Register(requestBodyTypePopup, bodyTypePicker)
+	pm.Register(requestRawTypePopup, rawTypePicker)
+	pm.Register(requestNamePopup, namePrompt)
 
 	s := &RequestScreen{
 		db:               db,
@@ -103,9 +114,9 @@ func NewRequestScreen(db *gorm.DB, coll store.Collection, node store.Node, w, h 
 		keybind:          keys,
 		pm:               pm,
 		urlInput:         urlInput,
-		bodyArea:         bodyArea,
 		temp:             make(map[string]string),
 		mode:             modeNormal,
+		kvSelected:       make(map[string]int),
 		requestViewport:  viewport.New(10, 5),
 		responseViewport: viewport.New(10, 5),
 	}
@@ -132,8 +143,6 @@ func (s *RequestScreen) SetSize(w, h int) {
 	s.refreshResponseViewport()
 
 	s.urlInput.Width = max(s.requestWidth-4, 1)
-	s.bodyArea.SetWidth(max(s.requestWidth-4, 1))
-	s.bodyArea.SetHeight(max(s.paneHeight-6, 1))
 
 	contentW, contentH := ui.PopupContentSize(s.width, s.height, 40, 12)
 	s.pm.SetSize(contentW, contentH)
@@ -154,6 +163,7 @@ func (s *RequestScreen) OpenRequest(msg chrome.OpenRequestMsg) {
 	s.temp = make(map[string]string)
 	s.mode = modeNormal
 	s.command = ""
+	s.kvSelected = make(map[string]int)
 	s.responseTab = ResponseTabBody
 	s.responseContent = ""
 	s.requestTab = TabBody
@@ -161,7 +171,6 @@ func (s *RequestScreen) OpenRequest(msg chrome.OpenRequestMsg) {
 	s.refreshRequestViewport()
 	s.refreshResponseViewport()
 	s.urlInput.Blur()
-	s.bodyArea.Blur()
 }
 
 func (s *RequestScreen) Init() tea.Cmd { return nil }
@@ -234,29 +243,109 @@ func (s *RequestScreen) refreshRequestViewport() {
 func (s *RequestScreen) buildRequestTabContent() string {
 	switch s.focus.Tab {
 	case TabBody:
-		if s.effective("body") == "" {
-			return "(empty body)"
+		bodyType := s.effective("bodyType")
+		if bodyType == "" {
+			bodyType = "none"
 		}
-		ct := ""
-		if raw := strings.TrimSpace(s.effective("headers")); raw != "" {
-			var headers map[string]string
-			if err := json.Unmarshal([]byte(raw), &headers); err == nil {
-				ct = headers["Content-Type"]
+		types := []string{"none", "form-data", "x-www-form-urlencoded", "raw", "binary"}
+		var b strings.Builder
+		b.WriteString("Type: ")
+		for i, t := range types {
+			if i > 0 {
+				b.WriteString(" | ")
+			}
+			if t == bodyType {
+				b.WriteString("[" + t + "]")
+			} else {
+				b.WriteString(t)
 			}
 		}
-		return ui.Highlight(s.effective("body"), ct)
+		b.WriteString("\n")
+		if bodyType == "raw" {
+			rawType := s.effective("bodyRawType")
+			if rawType == "" {
+				rawType = "json"
+			}
+			b.WriteString("Raw: ")
+			for i, t := range []string{"json", "text", "html"} {
+				if i > 0 {
+					b.WriteString(" | ")
+				}
+				if t == rawType {
+					b.WriteString("[" + t + "]")
+				} else {
+					b.WriteString(t)
+				}
+			}
+			b.WriteString("\n")
+			b.WriteString(strings.Repeat("-", 40) + "\n")
+			if s.effective("body") == "" {
+				b.WriteString("(empty body)")
+			} else {
+				ct := ""
+				if raw := strings.TrimSpace(s.effective("headers")); raw != "" {
+					rows, _ := store.ParseKeyValueFields(raw)
+					for _, row := range rows {
+						if row.Enabled && strings.EqualFold(row.Key, "Content-Type") {
+							ct = row.Value
+						}
+					}
+				}
+				if ct == "" {
+					switch rawType {
+					case "json":
+						ct = "application/json"
+					case "text":
+						ct = "text/plain; charset=utf-8"
+					case "html":
+						ct = "text/html; charset=utf-8"
+					}
+				}
+				b.WriteString(ui.Highlight(s.effective("body"), ct))
+			}
+		} else if bodyType == "none" {
+			b.WriteString("This request has no body")
+		} else if bodyType == "binary" {
+			b.WriteString("File: " + s.effective("body"))
+		} else {
+			field := "bodyFormData"
+			if bodyType == "x-www-form-urlencoded" {
+				field = "bodyURLEncoded"
+			}
+			b.WriteString(s.renderKVRows(field))
+		}
+		return b.String()
 	case TabParams:
-		if s.effective("query") == "" {
-			return "(no params)"
-		}
-		return s.effective("query")
+		return s.renderKVRows("query")
 	case TabHeaders:
-		if s.effective("headers") == "" {
-			return "(no headers)"
-		}
-		return s.effective("headers")
+		return s.renderKVRows("headers")
 	}
 	return ""
+}
+
+func (s *RequestScreen) renderKVRows(field string) string {
+	rows, _ := store.ParseKeyValueFields(s.effective(field))
+	if len(rows) == 0 {
+		return "(no rows)"
+	}
+	selected := s.kvSelectedIndex()
+	var b strings.Builder
+	for i, row := range rows {
+		marker := "[ ]"
+		if row.Enabled {
+			marker = "[x]"
+		}
+		prefix := "  "
+		if i == selected {
+			prefix = "> "
+		}
+		fmt.Fprintf(&b, "%s%s %s  %s", prefix, marker, row.Key, row.Value)
+		if row.Type != "" && row.Type != "text" {
+			b.WriteString("  (" + row.Type + ")")
+		}
+		b.WriteString("\n")
+	}
+	return strings.TrimRight(b.String(), "\n")
 }
 
 func (s *RequestScreen) refreshResponseViewport() {
@@ -382,12 +471,7 @@ func (s *RequestScreen) renderPanel() string {
 	}
 	reqTabs := lipgloss.JoinHorizontal(lipgloss.Top, reqTabViews...)
 
-	var reqContent string
-	if s.mode == modeEdit && s.editField == "body" {
-		reqContent = s.bodyArea.View()
-	} else {
-		reqContent = s.requestViewport.View()
-	}
+	reqContent := s.requestViewport.View()
 	requestValue := reqTabs + "\n" + reqContent
 
 	respTabNames := []string{"body", "headers", "cookies"}

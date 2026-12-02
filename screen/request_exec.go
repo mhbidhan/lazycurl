@@ -3,15 +3,18 @@ package screen
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/mhbidhan/lazycurl/store"
 )
 
 func (s *RequestScreen) buildRequest() (*http.Request, error) {
@@ -30,19 +33,17 @@ func (s *RequestScreen) buildRequest() (*http.Request, error) {
 
 	// Apply query params.
 	q := parsed.Query()
-	headers := map[string]string{}
-	if raw := strings.TrimSpace(s.effective("headers")); raw != "" {
-		if err := json.Unmarshal([]byte(raw), &headers); err != nil {
-			return nil, errors.New("invalid headers")
-		}
+	headerRows, err := store.ParseKeyValueFields(s.effective("headers"))
+	if err != nil {
+		return nil, errors.New("invalid headers")
 	}
-	if raw := strings.TrimSpace(s.effective("query")); raw != "" {
-		var params map[string]string
-		if err := json.Unmarshal([]byte(raw), &params); err != nil {
-			return nil, errors.New("invalid params")
-		}
-		for k, v := range params {
-			q.Set(k, v)
+	queryRows, err := store.ParseKeyValueFields(s.effective("query"))
+	if err != nil {
+		return nil, errors.New("invalid params")
+	}
+	for _, row := range queryRows {
+		if row.Enabled && strings.TrimSpace(row.Key) != "" {
+			q.Add(row.Key, row.Value)
 		}
 	}
 	parsed.RawQuery = q.Encode()
@@ -55,9 +56,100 @@ func (s *RequestScreen) buildRequest() (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
-	for k, v := range headers {
-		req.Header.Set(k, v)
+	for _, row := range headerRows {
+		if row.Enabled && strings.TrimSpace(row.Key) != "" {
+			req.Header.Add(row.Key, row.Value)
+		}
 	}
+
+	// Detect user Content-Type case-insensitively.
+	hasContentType := false
+	for k := range req.Header {
+		if strings.EqualFold(k, "Content-Type") {
+			hasContentType = true
+			break
+		}
+	}
+
+	bodyType := s.effective("bodyType")
+	if bodyType == "" {
+		bodyType = "none"
+	}
+	switch bodyType {
+	case "none":
+		req.Body = nil
+		req.ContentLength = 0
+	case "raw":
+		rawType := s.effective("bodyRawType")
+		if rawType == "" {
+			rawType = "json"
+		}
+		if !hasContentType {
+			switch rawType {
+			case "json":
+				req.Header.Set("Content-Type", "application/json")
+			case "text":
+				req.Header.Set("Content-Type", "text/plain; charset=utf-8")
+			case "html":
+				req.Header.Set("Content-Type", "text/html; charset=utf-8")
+			}
+		}
+	case "x-www-form-urlencoded":
+		vals := url.Values{}
+		rows, _ := store.ParseKeyValueFields(s.effective("bodyURLEncoded"))
+		for _, row := range rows {
+			if row.Enabled && strings.TrimSpace(row.Key) != "" {
+				vals.Add(row.Key, row.Value)
+			}
+		}
+		req.Body = io.NopCloser(strings.NewReader(vals.Encode()))
+		if !hasContentType {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+	case "binary":
+		path := strings.TrimSpace(s.effective("body"))
+		if path == "" {
+			return nil, errors.New("binary path is required")
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		req.Body = io.NopCloser(bytes.NewReader(data))
+		if !hasContentType {
+			req.Header.Set("Content-Type", "application/octet-stream")
+		}
+	case "form-data":
+		var buf bytes.Buffer
+		writer := multipart.NewWriter(&buf)
+		rows, _ := store.ParseKeyValueFields(s.effective("bodyFormData"))
+		for _, row := range rows {
+			if !row.Enabled || strings.TrimSpace(row.Key) == "" {
+				continue
+			}
+			if row.Type == "file" {
+				f, err := os.Open(row.Value)
+				if err != nil {
+					return nil, err
+				}
+				part, err := writer.CreateFormFile(row.Key, row.Value)
+				if err != nil {
+					f.Close()
+					return nil, err
+				}
+				_, _ = io.Copy(part, f)
+				f.Close()
+			} else {
+				_ = writer.WriteField(row.Key, row.Value)
+			}
+		}
+		writer.Close()
+		req.Body = io.NopCloser(bytes.NewReader(buf.Bytes()))
+		if !hasContentType {
+			req.Header.Set("Content-Type", writer.FormDataContentType())
+		}
+	}
+	_ = body
 	return req, nil
 }
 

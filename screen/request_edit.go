@@ -14,9 +14,6 @@ func (s *RequestScreen) enterEdit(field string) {
 	if field == "url" {
 		s.urlInput.SetValue(s.effective("url"))
 		s.urlInput.Focus()
-	} else {
-		s.bodyArea.SetValue(s.effective("body"))
-		s.bodyArea.Focus()
 	}
 }
 
@@ -24,14 +21,20 @@ func (s *RequestScreen) exitEdit() {
 	s.mode = modeNormal
 	s.editField = ""
 	s.urlInput.Blur()
-	s.bodyArea.Blur()
 }
 
 func (s *RequestScreen) startExternalEditor(field string) tea.Cmd {
 	text := s.effective(field)
 	ext := ".txt"
 	if field == "body" {
-		ext = ".http"
+		switch s.effective("bodyRawType") {
+		case "json":
+			ext = ".json"
+		case "html":
+			ext = ".html"
+		default:
+			ext = ".txt"
+		}
 	}
 	f, err := os.CreateTemp("", "lazycurl-*"+ext)
 	if err != nil {
