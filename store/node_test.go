@@ -326,7 +326,7 @@ func TestCopyNode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if copiedReq.Method != "POST" || copiedReq.URL != "https://example.com" || copiedReq.Headers != `{"X":"y"}` {
+	if copiedReq.Method != "POST" || copiedReq.URL != "https://example.com" || copiedReq.Headers != `[{"key":"X","value":"y","type":"text","enabled":true}]` {
 		t.Fatalf("copy lost request fields: %+v", copiedReq)
 	}
 	original, _ := GetNode(db, request.ID)
@@ -414,7 +414,7 @@ func TestPhase1RequestModelPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Method != "POST" || got.URL != "https://example.com" || got.Headers != `{"X":"y"}` || got.Query != `{"q":"1"}` || got.Body != "body" {
+	if got.Method != "POST" || got.URL != "https://example.com" || got.Headers != `[{"key":"X","value":"y","type":"text","enabled":true}]` || got.Query != `[{"key":"q","value":"1","type":"text","enabled":true}]` || got.Body != "body" {
 		t.Fatalf("request = %+v", got)
 	}
 }
