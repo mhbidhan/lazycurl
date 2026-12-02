@@ -27,20 +27,19 @@ const (
 	TabHeaders
 )
 
-// FocusManager tracks the active pane, section, tab, and visual focus state.
+// FocusManager tracks the active pane, section, and visual focus state. Tabs
+// belong to their chromes.
 type FocusManager struct {
-	Pane        FocusPane
-	Section     RequestSection
-	Active      RequestSection
-	Tab         RequestTab
-	ResponseTab ResponseTab
+	Pane    FocusPane
+	Section RequestSection
+	Active  RequestSection
 }
 
 const NoActiveSection RequestSection = -1
 
 // NewFocusManager builds a focus manager starting in the explorer pane.
 func NewFocusManager() *FocusManager {
-	return &FocusManager{Pane: PaneExplorer, Section: SectionMethod, Active: NoActiveSection, Tab: TabBody, ResponseTab: ResponseTabBody}
+	return &FocusManager{Pane: PaneExplorer, Section: SectionMethod, Active: NoActiveSection}
 }
 
 // Next moves focus to the next section in request-panel order.
@@ -90,11 +89,6 @@ func (f *FocusManager) SetPane(p FocusPane) {
 // SetSection changes the active request section.
 func (f *FocusManager) SetSection(s RequestSection) {
 	f.Section = s
-}
-
-// SetTab changes the active request tab.
-func (f *FocusManager) SetTab(t RequestTab) {
-	f.Tab = t
 }
 
 // RequestFocused reports whether the request panel owns focus.

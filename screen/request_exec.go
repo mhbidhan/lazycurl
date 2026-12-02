@@ -159,13 +159,17 @@ func (s *RequestScreen) executeRequest() tea.Cmd {
 	}
 	req, err := s.buildRequest()
 	if err != nil {
+		s.err = err
+		s.response = nil
 		s.message = "Error: " + err.Error()
+		s.syncChromes()
 		return nil
 	}
 	s.running = true
 	s.err = nil
 	s.response = nil
 	s.message = "Running..."
+	s.syncChromes()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	s.cancel = cancel

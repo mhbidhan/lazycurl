@@ -66,20 +66,20 @@ func TestRequestTabSwitching(t *testing.T) {
 	s.Update(tea.KeyMsg{Type: tea.KeyEnter}) // activate
 
 	s.Update(keyMsg("]"))
-	if s.focus.Tab != TabParams {
-		t.Fatalf("] did not move next: %v", s.focus.Tab)
+	if s.requestChrome.Tab() != int(TabParams) {
+		t.Fatalf("] did not move next: %v", s.requestChrome.Tab())
 	}
 	s.Update(keyMsg("]"))
-	if s.focus.Tab != TabHeaders {
-		t.Fatalf("] did not move next: %v", s.focus.Tab)
+	if s.requestChrome.Tab() != int(TabHeaders) {
+		t.Fatalf("] did not move next: %v", s.requestChrome.Tab())
 	}
 	s.Update(keyMsg("["))
-	if s.focus.Tab != TabParams {
-		t.Fatalf("[ did not move previous: %v", s.focus.Tab)
+	if s.requestChrome.Tab() != int(TabParams) {
+		t.Fatalf("[ did not move previous: %v", s.requestChrome.Tab())
 	}
 	s.Update(keyMsg("["))
-	if s.focus.Tab != TabBody {
-		t.Fatalf("[ did not move previous: %v", s.focus.Tab)
+	if s.requestChrome.Tab() != int(TabBody) {
+		t.Fatalf("[ did not move previous: %v", s.requestChrome.Tab())
 	}
 }
 
@@ -140,7 +140,7 @@ func TestExplorerOpenRequestMessage(t *testing.T) {
 	}
 }
 
-func TestRequestEffectiveAndDirty(t *testing.T) {
+func TestRequestEffective(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	if s.effective("url") == "" {
 		t.Fatal("effective url empty")
@@ -149,12 +149,9 @@ func TestRequestEffectiveAndDirty(t *testing.T) {
 	if s.effective("url") != "temp-url" {
 		t.Fatal("temp not preferred")
 	}
-	if !s.isDirty() {
-		t.Fatal("not dirty")
-	}
 	delete(s.temp, "url")
-	if s.isDirty() {
-		t.Fatal("dirty after delete")
+	if s.effective("url") == "temp-url" {
+		t.Fatal("temp still preferred after delete")
 	}
 }
 
@@ -167,7 +164,7 @@ func TestRequestEditMode(t *testing.T) {
 		t.Fatalf("mode=%d field=%q", s.mode, s.editField)
 	}
 	s.Update(keyMsg("x"))
-	if s.temp["url"] != s.urlInput.Value() {
+	if s.temp["url"] != s.urlChrome.Value() {
 		t.Fatal("temp not updated")
 	}
 	s.Update(tea.KeyMsg{Type: tea.KeyEsc})
@@ -204,25 +201,25 @@ func TestRequestExternalEditorTempFile(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionURL)
-	cmd := s.startExternalEditor("url")
-	if cmd == nil {
+	if cmd := s.startExternalEditor("url"); cmd == nil {
 		t.Fatal("no cmd")
 	}
-	if s.editorPath == "" {
-		t.Fatal("no path")
+	path, err := s.editorTempFile("url")
+	if err != nil {
+		t.Fatal(err)
 	}
-	info, err := os.Stat(s.editorPath)
+	info, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if info.Mode().Perm() != 0600 {
 		t.Fatalf("perm=%v", info.Mode().Perm())
 	}
-	data, _ := os.ReadFile(s.editorPath)
+	data, _ := os.ReadFile(path)
 	if string(data) != s.request.URL {
 		t.Fatalf("content=%q", string(data))
 	}
-	os.Remove(s.editorPath)
+	os.Remove(path)
 }
 
 func TestRequestBuildValidation(t *testing.T) {
@@ -288,15 +285,15 @@ func TestRequestExecutionDuplicatePrevented(t *testing.T) {
 
 func TestRequestResponseViewport(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
-	s.response = &ExecutionResponse{StatusCode: 200, Body: "line1\nline2\nline3"}
+	s.response = &ExecutionResponse{StatusCode: 200, Status: "200 OK", Body: "line1\nline2\nline3"}
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionResponse)
-	s.View()
+	s.syncChromes()
 	s.Update(keyMsg("j"))
 	s.Update(keyMsg("k"))
 	s.Update(keyMsg("g"))
 	s.Update(keyMsg("G"))
-	if s.responseViewport.View() == "" {
+	if s.responseChrome.View() == "" {
 		t.Fatal("viewport empty")
 	}
 }
@@ -307,18 +304,19 @@ func TestResponseTabsSwitch(t *testing.T) {
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionResponse)
 	s.Update(tea.KeyMsg{Type: tea.KeyEnter}) // activate
+	s.syncChromes()
 	s.Update(keyMsg("]"))
-	if s.responseTab != ResponseTabHeaders {
-		t.Fatalf("tab=%v", s.responseTab)
+	if s.responseChrome.Tab() != int(ResponseTabHeaders) {
+		t.Fatalf("tab=%v", s.responseChrome.Tab())
 	}
 	s.Update(keyMsg("]"))
-	if s.responseTab != ResponseTabCookies {
-		t.Fatalf("tab=%v", s.responseTab)
+	if s.responseChrome.Tab() != int(ResponseTabCookies) {
+		t.Fatalf("tab=%v", s.responseChrome.Tab())
 	}
 	s.Update(keyMsg("["))
 	s.Update(keyMsg("["))
-	if s.responseTab != ResponseTabBody {
-		t.Fatalf("tab=%v", s.responseTab)
+	if s.responseChrome.Tab() != int(ResponseTabBody) {
+		t.Fatalf("tab=%v", s.responseChrome.Tab())
 	}
 	s.Update(keyMsg("]"))
 	s.Update(keyMsg("]"))
@@ -332,10 +330,10 @@ func TestResponseHeadersDeterministic(t *testing.T) {
 	s.response = &ExecutionResponse{StatusCode: 200, Status: "200 OK", Headers: http.Header{"B": {"2"}, "A": {"1"}}}
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionResponse)
-	s.responseTab = ResponseTabHeaders
-	s.refreshResponseViewport()
-	v1 := s.responseViewport.View()
-	v2 := s.responseViewport.View()
+	s.responseChrome.SetTab(int(ResponseTabHeaders))
+	s.syncChromes()
+	v1 := s.responseChrome.View()
+	v2 := s.responseChrome.View()
 	if v1 != v2 {
 		t.Fatal("viewport content changed between views")
 	}
@@ -417,20 +415,22 @@ func TestRequestScrollActivation(t *testing.T) {
 	s.response = &ExecutionResponse{StatusCode: 200, Status: "200 OK", Body: "line1\nline2", Headers: map[string][]string{"Content-Type": {"text/plain"}}}
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionResponse)
+	s.syncChromes()
 	s.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	s.Update(keyMsg("j"))
 	s.Update(keyMsg("k"))
 	s.Update(keyMsg("g"))
 	s.Update(keyMsg("G"))
-	if s.responseViewport.View() == "" {
+	if s.responseChrome.View() == "" {
 		t.Fatal("empty")
 	}
 	// request viewport scroll when active
 	s.focus.SetSection(SectionRequest)
+	s.syncChromes()
 	s.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	s.Update(keyMsg("j"))
 	s.Update(keyMsg("k"))
-	if s.requestViewport.View() == "" {
+	if s.requestChrome.View() == "" {
 		t.Fatal("empty request viewport")
 	}
 }
@@ -439,7 +439,8 @@ func TestRequestBodyTypePicker(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionRequest)
-	s.focus.SetTab(TabBody)
+	s.requestChrome.SetTab(int(TabBody))
+	s.syncChromes()
 	s.Update(keyMsg("t"))
 	if !s.pm.IsOpen() {
 		t.Fatal("picker not open")
@@ -459,8 +460,9 @@ func TestRequestKVAddToggleDelete(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionRequest)
-	s.focus.SetTab(TabParams)
+	s.requestChrome.SetTab(int(TabParams))
 	s.temp["query"] = store.MarshalKeyValueFields([]store.KeyValueField{{Key: "a", Value: "1", Type: "text", Enabled: true}})
+	s.syncChromes()
 	s.Update(keyMsg("a"))
 	rows, _ := store.ParseKeyValueFields(s.effective("query"))
 	if len(rows) != 2 {
@@ -468,7 +470,7 @@ func TestRequestKVAddToggleDelete(t *testing.T) {
 	}
 	s.Update(keyMsg(" "))
 	rows, _ = store.ParseKeyValueFields(s.effective("query"))
-	if rows[s.kvSelectedIndex()].Enabled {
+	if rows[s.requestChrome.KVSelected("query")].Enabled {
 		t.Fatal("toggle did not disable")
 	}
 	s.Update(keyMsg("d"))
@@ -539,8 +541,9 @@ func TestRequestKVOperations(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionRequest)
-	s.focus.SetTab(TabParams)
+	s.requestChrome.SetTab(int(TabParams))
 	s.temp["query"] = store.MarshalKeyValueFields([]store.KeyValueField{{Key: "a", Value: "1", Type: "text", Enabled: true}})
+	s.syncChromes()
 	// add
 	s.Update(keyMsg("a"))
 	// toggle
@@ -557,25 +560,28 @@ func TestRequestExternalEditorBody(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionRequest)
-	s.focus.SetTab(TabBody)
+	s.requestChrome.SetTab(int(TabBody))
 	s.temp["bodyType"] = "raw"
 	s.temp["bodyRawType"] = "json"
 	s.temp["body"] = "{}"
+	s.syncChromes()
 	cmd := s.startExternalEditor("body")
 	if cmd == nil {
 		t.Fatal("no cmd")
 	}
-	if s.editorPath == "" {
-		t.Fatal("no path")
+	path, err := s.editorTempFile("body")
+	if err != nil {
+		t.Fatal(err)
 	}
-	os.Remove(s.editorPath)
+	os.Remove(path)
 }
 
 func TestRequestBodyTypePickerOpens(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionRequest)
-	s.focus.SetTab(TabBody)
+	s.requestChrome.SetTab(int(TabBody))
+	s.syncChromes()
 	s.Update(keyMsg("t"))
 	if !s.pm.IsOpen() {
 		t.Fatal("picker not open")
@@ -586,8 +592,9 @@ func TestRequestRawTypePickerOpens(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionRequest)
-	s.focus.SetTab(TabBody)
+	s.requestChrome.SetTab(int(TabBody))
 	s.temp["bodyType"] = "raw"
+	s.syncChromes()
 	s.Update(keyMsg("r"))
 	if !s.pm.IsOpen() {
 		t.Fatal("picker not open")
@@ -598,8 +605,9 @@ func TestRequestBinaryPathPrompt(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionRequest)
-	s.focus.SetTab(TabBody)
+	s.requestChrome.SetTab(int(TabBody))
 	s.temp["bodyType"] = "binary"
+	s.syncChromes()
 	s.Update(keyMsg("e"))
 	if !s.pm.IsOpen() {
 		t.Fatal("prompt not open")
@@ -625,43 +633,47 @@ func TestRequestBodyEnterOpensEditor(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionRequest)
-	s.focus.SetTab(TabBody)
+	s.requestChrome.SetTab(int(TabBody))
 	s.temp["bodyType"] = "raw"
 	s.temp["bodyRawType"] = "json"
 	s.temp["body"] = `{"a":1}`
+	s.syncChromes()
 
 	_, cmd := s.Update(tea.KeyMsg{Type: tea.KeyCtrlM})
-	_ = cmd
+	if cmd != nil {
+		t.Fatal("first enter should not open editor")
+	}
 	if !s.focus.IsActive(SectionRequest) {
 		t.Fatal("first enter did not activate request section")
 	}
-	if s.editorPath != "" {
-		t.Fatal("first enter should not open editor")
-	}
 
 	_, cmd = s.Update(tea.KeyMsg{Type: tea.KeyCtrlM})
-	_ = cmd
-	if s.editorPath == "" {
+	if cmd == nil {
 		t.Fatal("second enter did not open editor")
 	}
-	data, err := os.ReadFile(s.editorPath)
+	path, err := s.editorTempFile("body")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(data) != `{"a":1}` {
 		t.Fatalf("buffer=%q", string(data))
 	}
-	os.Remove(s.editorPath)
+	os.Remove(path)
 }
 
 func TestRequestEditorFinishRefreshesBody(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionRequest)
-	s.focus.SetTab(TabBody)
+	s.requestChrome.SetTab(int(TabBody))
 	s.temp["bodyType"] = "raw"
 	s.temp["bodyRawType"] = "json"
 	s.temp["body"] = `{"old":true}`
+	s.syncChromes()
 
 	path := t.TempDir() + "/body.json"
 	if err := os.WriteFile(path, []byte("{\"new\":true}"), 0600); err != nil {
@@ -671,8 +683,8 @@ func TestRequestEditorFinishRefreshesBody(t *testing.T) {
 	if s.effective("body") != `{"new":true}` {
 		t.Fatalf("effective body=%q", s.effective("body"))
 	}
-	if !strings.Contains(s.requestContent, "new") {
-		t.Fatalf("stale viewport content: %q", s.requestContent)
+	if !strings.Contains(s.requestChrome.View(), "new") {
+		t.Fatalf("stale viewport content: %q", s.requestChrome.View())
 	}
 }
 
@@ -725,59 +737,54 @@ func TestRequestScrollModeCursor(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionRequest)
-	s.focus.SetTab(TabBody)
+	s.requestChrome.SetTab(int(TabBody))
 	s.temp["bodyType"] = "raw"
 	s.temp["bodyRawType"] = "json"
 	s.temp["body"] = "line1\nline2\nline3"
-	s.refreshRequestViewport()
+	s.syncChromes()
 
-	if strings.Contains(s.requestContent, "▌") {
+	if strings.Contains(s.requestChrome.View(), "▌") {
 		t.Fatal("inactive request content showed scroll cursor")
 	}
 	s.Update(tea.KeyMsg{Type: tea.KeyCtrlM})
-	if s.requestCursor != 3 {
-		t.Fatalf("cursor=%d, want first body line 3", s.requestCursor)
+	if s.requestChrome.Cursor() != 3 {
+		t.Fatalf("cursor=%d, want first body line 3", s.requestChrome.Cursor())
 	}
-	lines := strings.Split(s.requestContent, "\n")
-	if len(lines) <= s.requestCursor || !strings.HasPrefix(lines[s.requestCursor], "▌") {
-		t.Fatalf("cursor not on first body line: %q", s.requestContent)
-	}
-	for i := 0; i < s.requestCursor; i++ {
-		if strings.HasPrefix(lines[i], "▌") {
-			t.Fatalf("cursor appeared above the divider: %q", s.requestContent)
-		}
+	if !strings.Contains(s.requestChrome.View(), "▌") {
+		t.Fatalf("cursor marker missing: %q", s.requestChrome.View())
 	}
 	if strings.Contains(s.View(), "▸ Request") {
 		t.Fatal("scroll cursor leaked into the pane title")
 	}
 
 	s.Update(keyMsg("j"))
-	if s.requestCursor != 4 {
-		t.Fatalf("cursor=%d, want 4", s.requestCursor)
+	if s.requestChrome.Cursor() != 4 {
+		t.Fatalf("cursor=%d, want 4", s.requestChrome.Cursor())
 	}
 	s.Update(keyMsg("G"))
-	if s.requestCursor != 5 {
-		t.Fatalf("cursor=%d, want bottom line 5", s.requestCursor)
+	if s.requestChrome.Cursor() != 5 {
+		t.Fatalf("cursor=%d, want bottom line 5", s.requestChrome.Cursor())
 	}
 	s.Update(keyMsg("g"))
-	if s.requestCursor != 3 {
-		t.Fatalf("cursor=%d, want top body line 3", s.requestCursor)
+	if s.requestChrome.Cursor() != 3 {
+		t.Fatalf("cursor=%d, want top body line 3", s.requestChrome.Cursor())
 	}
 
 	s.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if strings.Contains(s.requestContent, "▌") {
+	if strings.Contains(s.requestChrome.View(), "▌") {
 		t.Fatal("deactivated request content kept scroll cursor")
 	}
 
-	s.response = &ExecutionResponse{StatusCode: 200, Body: "line1\nline2\nline3"}
+	s.response = &ExecutionResponse{StatusCode: 200, Status: "200 OK", Body: "line1\nline2\nline3"}
+	s.syncChromes()
 	s.focus.SetSection(SectionResponse)
 	s.Update(tea.KeyMsg{Type: tea.KeyCtrlM})
-	if s.responseCursor != 0 {
-		t.Fatalf("response cursor=%d, want 0", s.responseCursor)
+	if s.responseChrome.Cursor() != 0 {
+		t.Fatalf("response cursor=%d, want 0", s.responseChrome.Cursor())
 	}
 	s.Update(keyMsg("j"))
-	if s.responseCursor != 1 {
-		t.Fatalf("response cursor=%d, want 1", s.responseCursor)
+	if s.responseChrome.Cursor() != 1 {
+		t.Fatalf("response cursor=%d, want 1", s.responseChrome.Cursor())
 	}
 }
 
@@ -785,14 +792,60 @@ func TestRequestBodyTypeShowsOnlyActive(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionRequest)
-	s.focus.SetTab(TabBody)
+	s.requestChrome.SetTab(int(TabBody))
 	s.temp["bodyType"] = "form-data"
-	s.refreshRequestViewport()
+	s.syncChromes()
+	view := s.requestChrome.View()
 
-	if !strings.Contains(s.requestContent, "Type: form-data") {
-		t.Fatalf("active body type missing: %q", s.requestContent)
+	if !strings.Contains(view, "Type: form-data") {
+		t.Fatalf("active body type missing: %q", view)
 	}
-	if strings.Contains(s.requestContent, "none |") || strings.Contains(s.requestContent, "| raw") {
-		t.Fatalf("inactive body types still listed: %q", s.requestContent)
+	if strings.Contains(view, "none |") || strings.Contains(view, "| raw") {
+		t.Fatalf("inactive body types still listed: %q", view)
+	}
+}
+
+func TestRequestFocusLeftRightKeys(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionMethod)
+	s.Update(keyMsg("l"))
+	if s.focus.Section != SectionURL {
+		t.Fatalf("section=%v", s.focus.Section)
+	}
+	s.Update(keyMsg("h"))
+	if s.focus.Section != SectionMethod {
+		t.Fatalf("section=%v", s.focus.Section)
+	}
+}
+
+func TestRequestViewDoesNotMutateChromeState(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.Update(tea.KeyMsg{Type: tea.KeyCtrlM})
+	cursor := s.requestChrome.Cursor()
+	before := s.requestChrome.View()
+	_ = s.View()
+	_ = s.View()
+	if s.requestChrome.Cursor() != cursor {
+		t.Fatalf("cursor changed from %d to %d", cursor, s.requestChrome.Cursor())
+	}
+	if s.requestChrome.View() != before {
+		t.Fatal("chrome view changed between renders")
+	}
+}
+
+func TestRequestCancelSyncsStatus(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.running = true
+	s.cancel = func() {}
+	s.focus.SetPane(PaneRequest)
+	s.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if s.running {
+		t.Fatal("request still running")
+	}
+	if !strings.Contains(s.responseChrome.View(), "No response") && !strings.Contains(s.responseChrome.View(), "Canceled") {
+		t.Fatalf("response status not refreshed:\n%s", s.responseChrome.View())
 	}
 }

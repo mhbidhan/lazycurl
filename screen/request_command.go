@@ -27,6 +27,7 @@ func (s *RequestScreen) executeCommand() tea.Cmd {
 		s.temp = make(map[string]string)
 		s.mode = modeNormal
 		s.message = "Saved"
+		s.syncChromes()
 		if s.node.ID != 0 {
 			s.explorer.collection = s.collection
 			_ = s.explorer.reload()

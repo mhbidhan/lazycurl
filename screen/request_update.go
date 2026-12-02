@@ -14,12 +14,12 @@ import (
 func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
 		s.SetSize(size.Width, size.Height)
-		s.explorer.SetSize(s.explorerWidth, s.paneHeight)
 		return s, nil
 	}
 
 	if ev, ok := msg.(chrome.OperationError); ok {
 		s.err = ev.Err
+		s.syncChromes()
 		return s, nil
 	}
 
@@ -38,6 +38,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if id, _ := s.pm.Active(); id != "" {
 			s.pm.Close(id)
 		}
+		s.syncChromes()
 		return s, nil
 	}
 
@@ -55,7 +56,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case requestRawTypePopup:
 			s.temp["bodyRawType"] = ev.Value
 		}
-		s.refreshRequestViewport()
+		s.syncChromes()
 		return s, nil
 	}
 
@@ -74,7 +75,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else if s.pendingKV == "body" {
 			s.temp["body"] = ev.Value
 		}
-		s.refreshRequestViewport()
+		s.syncChromes()
 		return s, nil
 	}
 
@@ -102,7 +103,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			delete(s.temp, ev.Field)
 			s.message = "No changes"
 		}
-		s.refreshRequestViewport()
+		s.syncChromes()
 		return s, nil
 	}
 
@@ -115,7 +116,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if ev.Err != nil {
 			s.err = ev.Err
 			s.response = nil
-			s.responseContent = ""
+			s.responseChrome.Reset()
 			s.message = "Error: " + ev.Err.Error()
 		} else {
 			s.err = nil
@@ -127,11 +128,10 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				Body:       ev.Body,
 				Duration:   ev.Duration,
 			}
-			s.responseTab = 0
-			s.responseContent = ""
-			s.refreshResponseViewport()
+			s.responseChrome.Reset()
 			s.message = "Request completed"
 		}
+		s.syncChromes()
 		return s, nil
 	}
 
@@ -150,8 +150,8 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if s.mode == modeEdit {
 			var cmd tea.Cmd
 			if s.editField == "url" {
-				s.urlInput, cmd = s.urlInput.Update(msg)
-				s.temp["url"] = s.urlInput.Value()
+				cmd = s.urlChrome.Update(msg)
+				s.temp["url"] = s.urlChrome.Value()
 			}
 			return s, cmd
 		}
@@ -191,8 +191,8 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		var cmd tea.Cmd
 		if s.editField == "url" {
-			s.urlInput, cmd = s.urlInput.Update(msg)
-			s.temp["url"] = s.urlInput.Value()
+			cmd = s.urlChrome.Update(msg)
+			s.temp["url"] = s.urlChrome.Value()
 		}
 		return s, cmd
 	}
@@ -215,6 +215,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			s.running = false
 			s.message = "Canceled"
+			s.syncChromes()
 			return s, nil
 		}
 		if !s.running && (keyMsg.Alt && keyMsg.Type == tea.KeyEnter) {
@@ -238,27 +239,27 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if s.focus.Section == SectionURL {
 			s.focus.Activate()
 			s.enterEdit("url")
+			s.syncChromes()
 			return s, nil
 		}
 		if s.focus.Section == SectionRequest {
 			// First enter activates scrolling; enter again edits the active
 			// section's content.
 			if !s.focus.IsActive(SectionRequest) {
-				s.resetRequestCursor()
+				s.requestChrome.ResetCursor()
 				s.focus.Activate()
-				s.refreshRequestViewport()
+				s.syncChromes()
 				return s, nil
 			}
-			if s.focus.Tab == TabBody && s.effective("bodyType") == "raw" {
+			if s.requestChrome.Tab() == int(TabBody) && s.effective("bodyType") == "raw" {
 				return s, s.startExternalEditor("body")
 			}
 			return s, nil
 		}
 		if s.focus.Section == SectionResponse {
 			s.focus.Activate()
-			s.responseCursor = 0
-			s.responseViewport.GotoTop()
-			s.refreshResponseViewport()
+			s.responseChrome.SetCursor(0)
+			s.syncChromes()
 			return s, nil
 		}
 		if s.focus.Section == SectionMethod {
@@ -267,58 +268,60 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			s.focus.SetSection(SectionMethod)
 		}
+		s.syncChromes()
 		return s, nil
 	}
 
 	if s.focus.RequestFocused() && s.focus.Section == SectionResponse && s.focus.IsActive(SectionResponse) {
 		switch keyMsg.String() {
 		case "j":
-			s.moveResponseCursor(1)
+			s.responseChrome.MoveCursor(1)
 			return s, nil
 		case "k":
-			s.moveResponseCursor(-1)
+			s.responseChrome.MoveCursor(-1)
 			return s, nil
 		case "g":
-			s.setResponseCursor(0)
+			s.responseChrome.SetCursor(0)
 			return s, nil
 		case "G":
-			s.setResponseCursor(max(len(strings.Split(s.buildResponseTabContent(), "\n"))-1, 0))
+			_, end := s.responseChrome.CursorBounds()
+			s.responseChrome.SetCursor(end)
 			return s, nil
 		}
 	}
 	if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.focus.IsActive(SectionRequest) {
-		field := s.kvFieldName()
+		field := s.requestChrome.KVField()
 		switch keyMsg.String() {
 		case "j":
 			if field != "" {
 				rows := s.currentKVRows()
-				idx := s.kvSelectedIndex()
+				idx := s.requestChrome.KVSelected(field)
 				if idx < len(rows)-1 {
-					s.setKVSelected(idx + 1)
-					s.refreshRequestViewport()
+					s.requestChrome.SetKVSelected(field, idx+1)
+					s.syncChromes()
 				}
 				return s, nil
 			}
-			s.moveRequestCursor(1)
+			s.requestChrome.MoveCursor(1)
 			return s, nil
 		case "k":
 			if field != "" {
-				idx := s.kvSelectedIndex()
+				idx := s.requestChrome.KVSelected(field)
 				if idx > 0 {
-					s.setKVSelected(idx - 1)
-					s.refreshRequestViewport()
+					s.requestChrome.SetKVSelected(field, idx-1)
+					s.syncChromes()
 				}
 				return s, nil
 			}
-			s.moveRequestCursor(-1)
+			s.requestChrome.MoveCursor(-1)
 			return s, nil
 		case "g":
-			start, _ := requestCursorBounds(s.buildRequestTabContent())
-			s.setRequestCursor(start)
+			start, _ := s.requestChrome.CursorBounds()
+			s.requestChrome.SetCursor(start)
 			return s, nil
 		case "G":
-			_, end := requestCursorBounds(s.buildRequestTabContent())
-			s.setRequestCursor(end)
+			_, end := s.requestChrome.CursorBounds()
+			s.requestChrome.SetCursor(end)
 			return s, nil
 		}
 	}
@@ -338,6 +341,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case key.Matches(keyMsg, kb.NextFocus):
 		if s.focus.RequestFocused() {
 			s.focus.Next()
+			s.syncChromes()
 			return s, nil
 		}
 		model, cmd := s.explorer.Update(msg)
@@ -346,11 +350,26 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case key.Matches(keyMsg, kb.PrevFocus):
 		if s.focus.RequestFocused() {
 			s.focus.Prev()
+			s.syncChromes()
 			return s, nil
 		}
 		model, cmd := s.explorer.Update(msg)
 		s.explorer = model.(*ExplorerScreen)
 		return s, wrapCmd(cmd, s.convertBack)
+	case key.Matches(keyMsg, kb.FocusLeft):
+		if s.focus.RequestFocused() {
+			s.focusLeft()
+			s.syncChromes()
+			return s, nil
+		}
+		return s, nil
+	case key.Matches(keyMsg, kb.FocusRight):
+		if s.focus.RequestFocused() {
+			s.focusRight()
+			s.syncChromes()
+			return s, nil
+		}
+		return s, nil
 	case keyMsg.Type == tea.KeyCtrlC:
 		if s.focus.RequestFocused() && s.focus.Active != NoActiveSection {
 			s.deactivate()
@@ -361,6 +380,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if isQ {
 			if s.focus.RequestFocused() && s.node.ID != 0 {
 				s.focus.SetPane(PaneExplorer)
+				s.syncChromes()
 				return s, nil
 			}
 			return s, func() tea.Msg { return BackToHomeMsg{} }
@@ -375,67 +395,63 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				s.request = store.Request{}
 			}
 			s.focus.SetPane(PaneExplorer)
+			s.syncChromes()
 			return s, nil
 		}
 		return s, func() tea.Msg { return BackToHomeMsg{} }
 	case key.Matches(keyMsg, kb.ResponseFocus):
 		s.focus.SetPane(PaneRequest)
 		s.focus.SetSection(SectionResponse)
+		s.syncChromes()
 		return s, nil
 	case keyMsg.String() == "t":
-		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.focus.Tab == TabBody {
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.requestChrome.Tab() == int(TabBody) {
 			s.pm.Open(requestBodyTypePopup)
 		}
 		return s, nil
 	case keyMsg.String() == "r":
-		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.focus.Tab == TabBody && s.effective("bodyType") == "raw" {
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.requestChrome.Tab() == int(TabBody) && s.effective("bodyType") == "raw" {
 			s.pm.Open(requestRawTypePopup)
 		}
 		return s, nil
 	case keyMsg.String() == "a":
-		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && (s.focus.Tab == TabParams || s.focus.Tab == TabHeaders || (s.focus.Tab == TabBody && (s.effective("bodyType") == "form-data" || s.effective("bodyType") == "x-www-form-urlencoded"))) {
-			field := s.kvFieldName()
-			if field != "" {
-				rows := s.currentKVRows()
-				rows = append(rows, store.KeyValueField{Key: "", Value: "", Type: "text", Enabled: true})
-				s.setKVRows(field, rows)
-				s.setKVSelected(len(rows) - 1)
-				s.refreshRequestViewport()
-			}
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.requestChrome.KVField() != "" {
+			field := s.requestChrome.KVField()
+			rows := s.currentKVRows()
+			rows = append(rows, store.KeyValueField{Key: "", Value: "", Type: "text", Enabled: true})
+			s.setKVRows(field, rows)
+			s.requestChrome.SetKVSelected(field, len(rows)-1)
+			s.syncChromes()
 		}
 		return s, nil
 	case keyMsg.String() == "d":
-		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && (s.focus.Tab == TabParams || s.focus.Tab == TabHeaders || (s.focus.Tab == TabBody && (s.effective("bodyType") == "form-data" || s.effective("bodyType") == "x-www-form-urlencoded"))) {
-			field := s.kvFieldName()
-			if field != "" {
-				rows := s.currentKVRows()
-				idx := s.kvSelectedIndex()
-				if idx >= 0 && idx < len(rows) {
-					rows = append(rows[:idx], rows[idx+1:]...)
-					if idx >= len(rows) && len(rows) > 0 {
-						idx = len(rows) - 1
-					}
-					if len(rows) == 0 {
-						idx = 0
-					}
-					s.setKVRows(field, rows)
-					s.setKVSelected(idx)
-					s.refreshRequestViewport()
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.requestChrome.KVField() != "" {
+			field := s.requestChrome.KVField()
+			rows := s.currentKVRows()
+			idx := s.requestChrome.KVSelected(field)
+			if idx >= 0 && idx < len(rows) {
+				rows = append(rows[:idx], rows[idx+1:]...)
+				if idx >= len(rows) && len(rows) > 0 {
+					idx = len(rows) - 1
 				}
+				if len(rows) == 0 {
+					idx = 0
+				}
+				s.setKVRows(field, rows)
+				s.requestChrome.SetKVSelected(field, idx)
+				s.syncChromes()
 			}
 		}
 		return s, nil
 	case keyMsg.String() == " ":
-		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && (s.focus.Tab == TabParams || s.focus.Tab == TabHeaders || (s.focus.Tab == TabBody && (s.effective("bodyType") == "form-data" || s.effective("bodyType") == "x-www-form-urlencoded"))) {
-			field := s.kvFieldName()
-			if field != "" {
-				rows := s.currentKVRows()
-				idx := s.kvSelectedIndex()
-				if idx >= 0 && idx < len(rows) {
-					rows[idx].Enabled = !rows[idx].Enabled
-					s.setKVRows(field, rows)
-					s.refreshRequestViewport()
-				}
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.requestChrome.KVField() != "" {
+			field := s.requestChrome.KVField()
+			rows := s.currentKVRows()
+			idx := s.requestChrome.KVSelected(field)
+			if idx >= 0 && idx < len(rows) {
+				rows[idx].Enabled = !rows[idx].Enabled
+				s.setKVRows(field, rows)
+				s.syncChromes()
 			}
 		}
 		return s, nil
@@ -447,7 +463,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, s.startExternalEditor("url")
 		}
 		if s.focus.Section == SectionRequest {
-			switch s.focus.Tab {
+			switch RequestTab(s.requestChrome.Tab()) {
 			case TabBody:
 				if s.effective("bodyType") == "raw" {
 					return s, s.startExternalEditor("body")
@@ -459,33 +475,18 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					s.pm.Register(requestNamePopup, prompt)
 					s.pm.Open(requestNamePopup)
 				}
-				if s.effective("bodyType") == "form-data" || s.effective("bodyType") == "x-www-form-urlencoded" {
-					field := s.kvFieldName()
-					rows := s.currentKVRows()
-					idx := s.kvSelectedIndex()
-					if field != "" && idx >= 0 && idx < len(rows) {
-						s.pendingKV = field
-						s.pendingRow = idx
-						s.pendingCol = 1
-						prompt := chrome.NewNamePromptPopup("Value: ", rows[idx].Value)
-						prompt.SetSize(s.width, s.height)
-						s.pm.Register(requestNamePopup, prompt)
-						s.pm.Open(requestNamePopup)
-					}
-				}
-			case TabParams, TabHeaders:
-				field := s.kvFieldName()
-				rows := s.currentKVRows()
-				idx := s.kvSelectedIndex()
-				if field != "" && idx >= 0 && idx < len(rows) {
-					s.pendingKV = field
-					s.pendingRow = idx
-					s.pendingCol = 1
-					prompt := chrome.NewNamePromptPopup("Value: ", rows[idx].Value)
-					prompt.SetSize(s.width, s.height)
-					s.pm.Register(requestNamePopup, prompt)
-					s.pm.Open(requestNamePopup)
-				}
+			}
+			field := s.requestChrome.KVField()
+			rows := s.currentKVRows()
+			idx := s.requestChrome.KVSelected(field)
+			if field != "" && idx >= 0 && idx < len(rows) {
+				s.pendingKV = field
+				s.pendingRow = idx
+				s.pendingCol = 1
+				prompt := chrome.NewNamePromptPopup("Value: ", rows[idx].Value)
+				prompt.SetSize(s.width, s.height)
+				s.pm.Register(requestNamePopup, prompt)
+				s.pm.Open(requestNamePopup)
 			}
 		}
 		return s, nil
@@ -503,13 +504,17 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		text := ""
 		switch s.focus.Section {
 		case SectionURL:
-			text = s.request.URL
+			text = s.effective("url")
 		case SectionRequest:
-			if s.focus.Tab == TabBody {
-				text = s.request.Body
+			if s.requestChrome.Tab() == int(TabBody) {
+				text = s.effective("body")
 			}
 		case SectionResponse:
-			text = "No response yet."
+			if s.response != nil {
+				text = s.response.Body
+			} else {
+				text = "No response yet."
+			}
 		}
 		if text == "" {
 			s.message = "Nothing to copy"
@@ -541,20 +546,20 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, nil
 	case key.Matches(keyMsg, kb.PrevTab):
 		if s.focus.RequestFocused() && s.focus.Section == SectionRequest {
-			s.focus.SetTab(s.prevRequestTab())
-			s.refreshRequestViewport()
+			s.requestChrome.SetTab(chrome.CycleTab(s.requestChrome.Tab(), -1, 3))
+			s.syncChromes()
 		} else if s.focus.RequestFocused() && s.focus.Section == SectionResponse {
-			s.responseTab = ResponseTab((int(s.responseTab) + 2) % 3)
-			s.refreshResponseViewport()
+			s.responseChrome.SetTab(chrome.CycleTab(s.responseChrome.Tab(), -1, 3))
+			s.syncChromes()
 		}
 		return s, nil
 	case key.Matches(keyMsg, kb.NextTab):
 		if s.focus.RequestFocused() && s.focus.Section == SectionRequest {
-			s.focus.SetTab(s.nextRequestTab())
-			s.refreshRequestViewport()
+			s.requestChrome.SetTab(chrome.CycleTab(s.requestChrome.Tab(), 1, 3))
+			s.syncChromes()
 		} else if s.focus.RequestFocused() && s.focus.Section == SectionResponse {
-			s.responseTab = ResponseTab((int(s.responseTab) + 1) % 3)
-			s.refreshResponseViewport()
+			s.responseChrome.SetTab(chrome.CycleTab(s.responseChrome.Tab(), 1, 3))
+			s.syncChromes()
 		}
 		return s, nil
 	}
