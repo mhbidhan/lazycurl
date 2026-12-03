@@ -849,3 +849,105 @@ func TestRequestCancelSyncsStatus(t *testing.T) {
 		t.Fatalf("response status not refreshed:\n%s", s.responseChrome.View())
 	}
 }
+
+func TestRequestPaneSwitchKeys(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.focus.Activate()
+
+	s.Update(tea.KeyMsg{Type: tea.KeyCtrlH})
+	if !s.focus.ExplorerFocused() {
+		t.Fatalf("ctrl+h did not focus explorer: %+v", s.focus)
+	}
+	if s.focus.Active != NoActiveSection {
+		t.Fatalf("active section not cleared: %v", s.focus.Active)
+	}
+
+	s.Update(tea.KeyMsg{Type: tea.KeyCtrlL})
+	if !s.focus.RequestFocused() {
+		t.Fatalf("ctrl+l did not focus request: %+v", s.focus)
+	}
+}
+
+func TestRequestPaneSwitchDoesNotAffectSectionKeys(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionMethod)
+
+	s.Update(keyMsg("l"))
+	if s.focus.Section != SectionURL {
+		t.Fatalf("plain l no longer moves right: %v", s.focus.Section)
+	}
+	s.Update(keyMsg("h"))
+	if s.focus.Section != SectionMethod {
+		t.Fatalf("plain h no longer moves left: %v", s.focus.Section)
+	}
+
+	s.Update(tea.KeyMsg{Type: tea.KeyCtrlH})
+	s.Update(tea.KeyMsg{Type: tea.KeyCtrlL})
+	if s.focus.Section != SectionMethod {
+		t.Fatalf("pane keys changed section: %v", s.focus.Section)
+	}
+}
+
+func TestRequestQBackHomeFromAnySection(t *testing.T) {
+	for _, section := range []RequestSection{SectionMethod, SectionURL, SectionRequest, SectionResponse} {
+		s, _, _ := newRequestScreen(t)
+		s.focus.SetPane(PaneRequest)
+		s.focus.SetSection(section)
+		s.focus.Activate()
+
+		_, cmd := s.Update(keyMsg("q"))
+		if cmd == nil {
+			t.Fatalf("q returned no command for section %v", section)
+		}
+		if _, ok := cmd().(BackToHomeMsg); !ok {
+			t.Fatalf("q returned %T for section %v", cmd(), section)
+		}
+		if s.focus.Active != NoActiveSection {
+			t.Fatalf("active section not cleared for %v", section)
+		}
+	}
+}
+
+func TestRequestCtrlCBackHomeFromAnySection(t *testing.T) {
+	for _, section := range []RequestSection{SectionMethod, SectionURL, SectionRequest, SectionResponse} {
+		s, _, _ := newRequestScreen(t)
+		s.focus.SetPane(PaneRequest)
+		s.focus.SetSection(section)
+		s.focus.Activate()
+
+		_, cmd := s.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+		if cmd == nil {
+			t.Fatalf("ctrl+c returned no command for section %v", section)
+		}
+		if _, ok := cmd().(BackToHomeMsg); !ok {
+			t.Fatalf("ctrl+c returned %T for section %v", cmd(), section)
+		}
+		if s.focus.Active != NoActiveSection {
+			t.Fatalf("active section not cleared for %v", section)
+		}
+	}
+}
+
+func TestRequestScreenExplorerSplitAndBorder(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.SetSize(100, 24)
+	if s.explorerWidth != 20 {
+		t.Fatalf("explorer width=%d, want 20", s.explorerWidth)
+	}
+	if s.requestWidth != 80 {
+		t.Fatalf("request width=%d, want 80", s.requestWidth)
+	}
+
+	view := s.View()
+	if !strings.Contains(view, "Explorer") {
+		t.Fatalf("explorer border/title missing:\n%s", view)
+	}
+	s.focus.SetPane(PaneExplorer)
+	s.syncChromes()
+	if !s.focus.ExplorerFocused() {
+		t.Fatal("explorer pane not focused")
+	}
+}

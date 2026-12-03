@@ -152,3 +152,26 @@ func TestPromptKeys(t *testing.T) {
 		t.Error("esc should close the help popup")
 	}
 }
+
+func TestRequestPaneKeys(t *testing.T) {
+	k := NewRequestKeys()
+	if !key.Matches(tea.KeyMsg{Type: tea.KeyCtrlH}, k.FocusExplorer) {
+		t.Fatal("ctrl+h should match FocusExplorer")
+	}
+	if !key.Matches(tea.KeyMsg{Type: tea.KeyCtrlL}, k.FocusRequest) {
+		t.Fatal("ctrl+l should match FocusRequest")
+	}
+	if !key.Matches(runeKey("h"), k.FocusLeft) || !key.Matches(runeKey("l"), k.FocusRight) {
+		t.Fatal("section keys should remain separate from pane keys")
+	}
+	help := k.GetKeybinds()
+	var sawExplorer, sawRequest, sawQuit bool
+	for _, binding := range help {
+		sawExplorer = sawExplorer || binding.Key == "ctrl+h"
+		sawRequest = sawRequest || binding.Key == "ctrl+l"
+		sawQuit = sawQuit || binding.Key == "q"
+	}
+	if !sawExplorer || !sawRequest || !sawQuit {
+		t.Fatalf("pane/quit keys missing from help: %+v", help)
+	}
+}

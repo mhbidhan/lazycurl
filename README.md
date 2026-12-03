@@ -71,24 +71,28 @@ without re-marking.
 ## Request panel
 
 Opening a request with `enter` opens a split view: the collection explorer keeps
-30% of the width and the request panel takes the remaining 70%. Method and URL
-share the top row; request and response fill the remaining height. Request and
-response render side by side at `width >= 82`, otherwise they stack; very narrow
-top rows stack method above URL. Raw request bodies open in `$EDITOR`; params,
-headers, and form bodies use structured key/value tables.
+20% of the width (minimum 20 columns) with a border highlighted when focused, and
+the request panel takes the remaining width. Method and URL share the top row;
+request and response fill the remaining height. Request and response render side
+by side at `width >= 82` at 50/50, otherwise they stack; in stacked mode the
+focused request or response section takes 80% of the available height and returns
+to 50/50 when unfocused. Very narrow top rows stack method above URL. Raw request
+bodies open in `$EDITOR`; params, headers, and form bodies use structured
+key/value tables.
 
 | Key                            | Action                                          |
 | ------------------------------ | ----------------------------------------------- |
 | `tab` / `j`                    | next section when inactive                      |
 | `shift+tab` / `k`              | previous section when inactive                  |
-| `h` / `l`                      | focus left / right in the current row           |
+| `h` / `l`                      | focus left / right section in request panel     |
+| `ctrl+h`                       | focus explorer pane                             |
+| `ctrl+l`                       | focus request panel                             |
 | `enter`                        | activate section; press again to edit the body  |
-| `esc` / `ctrl+c`               | deactivate section (or clear/cancel request)    |
+| `esc`                          | deactivate section (or clear request)           |
+| `q` / `ctrl+c`                 | back to home from any active request section    |
 | `j` / `k`                      | scroll the active section or move table rows    |
 | `g` / `G`                      | jump to top/bottom of the active section        |
-| `q`                            | switch to collection pane, or home if no request |
 | `ctrl+m`                       | focus method; `enter` opens method picker       |
-| `ctrl+l`                       | focus URL                                       |
 | `4`                            | focus response                                  |
 | `1` / `2` / `3`                | body / params / headers tab                     |
 | `[` / `]`                      | previous / next tab                             |

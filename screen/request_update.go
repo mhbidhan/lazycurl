@@ -165,8 +165,11 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	// Mode priority: command > edit > normal.
 	if s.mode == modeCommand {
+		if key.Matches(keyMsg, s.keybind.Cancel) {
+			return s, s.backHome()
+		}
 		switch {
-		case keyMsg.Type == tea.KeyEsc || keyMsg.Type == tea.KeyCtrlC:
+		case keyMsg.Type == tea.KeyEsc:
 			s.mode = modeNormal
 			s.command = ""
 			return s, nil
@@ -185,9 +188,12 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	if s.mode == modeEdit {
-		if keyMsg.Type == tea.KeyEsc || keyMsg.Type == tea.KeyCtrlC {
+		if keyMsg.Type == tea.KeyEsc {
 			s.exitEdit()
 			return s, nil
+		}
+		if key.Matches(keyMsg, s.keybind.Cancel) {
+			return s, s.backHome()
 		}
 		var cmd tea.Cmd
 		if s.editField == "url" {
@@ -199,6 +205,21 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	kb := s.keybind
 
+	// Pane navigation is separate from section navigation: ctrl+h/l move focus
+	// between explorer and request panels without changing h/l section focus.
+	if key.Matches(keyMsg, kb.FocusExplorer) {
+		s.focus.SetPane(PaneExplorer)
+		s.focus.Deactivate()
+		s.syncChromes()
+		return s, nil
+	}
+	if key.Matches(keyMsg, kb.FocusRequest) {
+		s.focus.SetPane(PaneRequest)
+		s.focus.Deactivate()
+		s.syncChromes()
+		return s, nil
+	}
+
 	if s.focus.RequestFocused() && (keyMsg.String() == "ctrl+enter" || keyMsg.Type == tea.KeyCtrlJ) {
 		if !s.running {
 			if cmd := s.executeRequest(); cmd != nil {
@@ -209,15 +230,6 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	if s.focus.RequestFocused() {
-		if keyMsg.Type == tea.KeyCtrlC && s.running {
-			if s.cancel != nil {
-				s.cancel()
-			}
-			s.running = false
-			s.message = "Canceled"
-			s.syncChromes()
-			return s, nil
-		}
 		if !s.running && (keyMsg.Alt && keyMsg.Type == tea.KeyEnter) {
 			if cmd := s.executeRequest(); cmd != nil {
 				return s, cmd
@@ -370,21 +382,9 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		return s, nil
-	case keyMsg.Type == tea.KeyCtrlC:
-		if s.focus.RequestFocused() && s.focus.Active != NoActiveSection {
-			s.deactivate()
-		}
-		return s, nil
-	case key.Matches(keyMsg, kb.Escape) || keyMsg.String() == "q":
-		isQ := keyMsg.String() == "q"
-		if isQ {
-			if s.focus.RequestFocused() && s.node.ID != 0 {
-				s.focus.SetPane(PaneExplorer)
-				s.syncChromes()
-				return s, nil
-			}
-			return s, func() tea.Msg { return BackToHomeMsg{} }
-		}
+	case key.Matches(keyMsg, kb.Quit) || key.Matches(keyMsg, kb.Cancel):
+		return s, s.backHome()
+	case key.Matches(keyMsg, kb.Escape):
 		if s.focus.RequestFocused() && s.focus.Active != NoActiveSection {
 			s.deactivate()
 			return s, nil
@@ -587,4 +587,24 @@ func wrapCmd(cmd tea.Cmd, fn func(tea.Msg) tea.Msg) tea.Cmd {
 	return func() tea.Msg {
 		return fn(cmd())
 	}
+}
+
+// backHome leaves the request workspace from any request section, cancelling
+// any in-flight request first.
+func (s *RequestScreen) backHome() tea.Cmd {
+	if s.running {
+		if s.cancel != nil {
+			s.cancel()
+		}
+		s.cancel = nil
+		s.running = false
+	}
+	s.mode = modeNormal
+	s.command = ""
+	s.editField = ""
+	s.focus.Deactivate()
+	if s.urlChrome.Editing() {
+		s.urlChrome.EndEdit()
+	}
+	return func() tea.Msg { return BackToHomeMsg{} }
 }

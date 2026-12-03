@@ -3,6 +3,9 @@ package chrome
 import (
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 )
 
 func TestPanelContentSize(t *testing.T) {
@@ -45,5 +48,18 @@ func TestRenderPanelTinyWidthDoesNotPanic(t *testing.T) {
 		if view := RenderPanel("Request", "body", false, false, size[0], size[1]); view == "" {
 			t.Fatalf("empty panel for %v", size)
 		}
+	}
+}
+
+func TestRenderPanelFocusedBorder(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	unfocused := RenderPanel("X", "body", false, false, 20, 5)
+	focused := RenderPanel("X", "body", true, false, 20, 5)
+	if unfocused == focused {
+		t.Fatal("focus did not change rendered border")
+	}
+	if !strings.Contains(focused, "38;5;212") {
+		t.Fatalf("focused border not highlighted:\n%s", focused)
 	}
 }

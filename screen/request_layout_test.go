@@ -13,7 +13,7 @@ func TestComputeRequestLayoutWide(t *testing.T) {
 	if l.URL.X != l.Method.W+requestDividerWidth || l.URL.W != 120-l.Method.W-requestDividerWidth {
 		t.Fatalf("url=%+v", l.URL)
 	}
-	if l.Request.W != minRequestWidth || l.Response.X != minRequestWidth {
+	if l.Request.W != l.Response.W || l.Request.W+l.Response.W != 120 || l.Response.X != l.Request.W {
 		t.Fatalf("request=%+v response=%+v", l.Request, l.Response)
 	}
 	if l.Request.Y != topRowHeight || l.Response.H != 20-topRowHeight {
@@ -59,8 +59,8 @@ func TestComputeRequestLayoutStacksNarrowBottom(t *testing.T) {
 	if l.Request.Y != topRowHeight || l.Response.Y != l.Request.Y+l.Request.H {
 		t.Fatalf("request=%+v response=%+v", l.Request, l.Response)
 	}
-	if l.Response.H < minResponseHeight {
-		t.Fatalf("response height=%d", l.Response.H)
+	if l.Request.H+l.Response.H != 17 || l.Request.H != 17/2 || l.Response.H != 17-17/2 {
+		t.Fatalf("request=%+v response=%+v", l.Request, l.Response)
 	}
 }
 
@@ -79,5 +79,35 @@ func TestComputeRequestLayoutTinySizesStayInBounds(t *testing.T) {
 		if l.Top.Y+l.Top.H > size[1] || l.Request.Y+l.Request.H > size[1] || l.Response.Y+l.Response.H > size[1] {
 			t.Fatalf("%v heights overflow: %+v", size, l)
 		}
+	}
+}
+
+func TestComputeRequestLayoutStackedFocusedHeight(t *testing.T) {
+	const width = 60
+	const bottomHeight = 17
+
+	base := computeRequestLayout(width, topRowHeight+bottomHeight, NoActiveSection)
+	if base.Request.H != bottomHeight/2 || base.Response.H != bottomHeight-base.Request.H {
+		t.Fatalf("unfocused split=%+v", base)
+	}
+
+	req := computeRequestLayout(width, topRowHeight+bottomHeight, SectionRequest)
+	if req.Request.H != bottomHeight*4/5 || req.Response.H != bottomHeight-req.Request.H {
+		t.Fatalf("request focus=%+v", req)
+	}
+
+	resp := computeRequestLayout(width, topRowHeight+bottomHeight, SectionResponse)
+	if resp.Response.H != bottomHeight*4/5 || resp.Request.H != bottomHeight-resp.Response.H {
+		t.Fatalf("response focus=%+v", resp)
+	}
+
+	other := computeRequestLayout(width, topRowHeight+bottomHeight, SectionMethod)
+	if other.Request.H != base.Request.H || other.Response.H != base.Response.H {
+		t.Fatalf("non-request focus changed split=%+v", other)
+	}
+
+	horizontal := computeRequestLayout(horizontalSplitWidth, topRowHeight+bottomHeight, SectionRequest)
+	if horizontal.BottomStacked || horizontal.Request.W != horizontal.Response.W {
+		t.Fatalf("focus changed horizontal split=%+v", horizontal)
 	}
 }

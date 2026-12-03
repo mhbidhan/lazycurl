@@ -8,8 +8,6 @@ const (
 	topRowHeight         = 3
 	stackedTopHeight     = 6
 	horizontalSplitWidth = 82
-	minRequestWidth      = 40
-	minResponseHeight    = 5
 )
 
 // Rect is a rectangle in request-panel coordinates.
@@ -30,8 +28,12 @@ type requestLayout struct {
 // computeRequestLayout turns the space left after the explorer split into
 // rectangles for the four request-panel chromes. It is pure so the geometry can
 // be tested without a terminal.
-func computeRequestLayout(width, height int) requestLayout {
+func computeRequestLayout(width, height int, focused ...RequestSection) requestLayout {
 	w, h := max(width, 1), max(height, 1)
+	focusedSection := NoActiveSection
+	if len(focused) > 0 {
+		focusedSection = focused[0]
+	}
 
 	topStacked := w < methodMinWidth+urlMinWidth+requestDividerWidth
 	topHeight := topRowHeight
@@ -95,19 +97,20 @@ func computeRequestLayout(width, height int) requestLayout {
 			layout.Request = Rect{X: 0, Y: bottomY, W: w, H: bottomHeight}
 			layout.Response = Rect{X: 0, Y: bottomY + bottomHeight, W: w, H: 0}
 		} else {
-			responseHeight := max(minResponseHeight, bottomHeight/2)
-			if responseHeight >= bottomHeight {
-				responseHeight = bottomHeight - 1
+			requestHeight := bottomHeight / 2
+			responseHeight := bottomHeight - requestHeight
+			if focusedSection == SectionRequest {
+				requestHeight = bottomHeight * 4 / 5
+				responseHeight = bottomHeight - requestHeight
+			} else if focusedSection == SectionResponse {
+				responseHeight = bottomHeight * 4 / 5
+				requestHeight = bottomHeight - responseHeight
 			}
-			requestHeight := bottomHeight - responseHeight
 			layout.Request = Rect{X: 0, Y: bottomY, W: w, H: requestHeight}
 			layout.Response = Rect{X: 0, Y: bottomY + requestHeight, W: w, H: responseHeight}
 		}
 	} else {
-		requestWidth := min(minRequestWidth, max(w/2, 1))
-		if requestWidth >= w {
-			requestWidth = max(w-1, 1)
-		}
+		requestWidth := w / 2
 		responseWidth := w - requestWidth
 		layout.Request = Rect{X: 0, Y: bottomY, W: requestWidth, H: bottomHeight}
 		layout.Response = Rect{X: requestWidth, Y: bottomY, W: responseWidth, H: bottomHeight}

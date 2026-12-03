@@ -120,17 +120,10 @@ func NewRequestScreen(db *gorm.DB, coll store.Collection, node store.Node, w, h 
 // SetSize lays out the explorer split and gives every request chrome a rectangle.
 func (s *RequestScreen) SetSize(w, h int) {
 	s.width, s.height = max(w, 1), max(h, 1)
-	s.explorerWidth = max(s.width*30/100, 1)
-	s.requestWidth = max(s.width-s.explorerWidth-1, 1)
+	s.explorerWidth = max(s.width*20/100, 20)
+	s.requestWidth = max(s.width-s.explorerWidth, 1)
 	s.paneHeight = max(s.height-1, 1)
 
-	s.explorer.SetSize(s.explorerWidth, s.paneHeight)
-
-	s.layout = computeRequestLayout(s.requestWidth, s.paneHeight)
-	s.methodChrome.SetSize(s.layout.Method.W, s.layout.Method.H)
-	s.urlChrome.SetSize(s.layout.URL.W, s.layout.URL.H)
-	s.requestChrome.SetSize(s.layout.Request.W, s.layout.Request.H)
-	s.responseChrome.SetSize(s.layout.Response.W, s.layout.Response.H)
 	s.syncChromes()
 
 	contentW, contentH := ui.PopupContentSize(s.width, s.height, 40, 12)
@@ -177,9 +170,28 @@ func (s *RequestScreen) syncFocus() {
 	s.responseChrome.SetFocus(s.focus.SectionFocused(SectionResponse), s.focus.IsActive(SectionResponse))
 }
 
+// applyLayout recomputes the four chrome rectangles. It runs in update/resize
+// paths, never from View.
+func (s *RequestScreen) applyLayout() {
+	s.explorer.SetSize(chrome.PanelContentWidth(s.explorerWidth), chrome.PanelContentHeight(s.paneHeight))
+	s.layout = computeRequestLayout(s.requestWidth, s.paneHeight, s.layoutFocus())
+	s.methodChrome.SetSize(s.layout.Method.W, s.layout.Method.H)
+	s.urlChrome.SetSize(s.layout.URL.W, s.layout.URL.H)
+	s.requestChrome.SetSize(s.layout.Request.W, s.layout.Request.H)
+	s.responseChrome.SetSize(s.layout.Response.W, s.layout.Response.H)
+}
+
+func (s *RequestScreen) layoutFocus() RequestSection {
+	if !s.focus.RequestFocused() {
+		return NoActiveSection
+	}
+	return s.focus.Section
+}
+
 // syncChromes pushes the current screen state into the four chromes. It is
 // called from Update and resize paths, never from View.
 func (s *RequestScreen) syncChromes() {
+	s.applyLayout()
 	s.syncFocus()
 	s.methodChrome.SetValue(s.effective("method"))
 	if !s.urlChrome.Editing() {
@@ -239,13 +251,17 @@ func (s *RequestScreen) View() string {
 		return overlay(s.width, s.height, m.View())
 	}
 
-	divider := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render(
-		strings.Repeat("│\n", max(s.paneHeight-1, 0)) + "│",
+	explorerView := chrome.RenderPanel(
+		"Explorer",
+		s.explorer.View(),
+		s.focus.ExplorerFocused(),
+		false,
+		s.explorerWidth,
+		s.paneHeight,
 	)
 	content := lipgloss.JoinHorizontal(
 		lipgloss.Top,
-		s.explorer.View(),
-		divider,
+		explorerView,
 		s.requestPanelView(),
 	)
 
