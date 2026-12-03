@@ -51,7 +51,7 @@ func NewRequestKeys() *RequestKeys {
 		FocusExplorer: key.NewBinding(key.WithKeys("ctrl+h"), key.WithHelp("ctrl+h", "focus explorer")),
 		FocusRequest:  key.NewBinding(key.WithKeys("ctrl+l"), key.WithHelp("ctrl+l", "focus request")),
 		Escape:        key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "deactivate/back")),
-		Cancel:        key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "back to home")),
+		Cancel:        key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "cancel in-flight request; stay in request")),
 		Quit:          key.NewBinding(key.WithKeys("q"), key.WithHelp("q", "back to home")),
 
 		ResponseFocus: key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "response")),
@@ -84,7 +84,7 @@ func (k *RequestKeys) GetKeybinds() []KeyInfo {
 		{Key: "j/k", Help: "scroll active section"},
 		{Key: "esc", Help: "deactivate or clear request"},
 		{Key: "q", Help: "back to home"},
-		{Key: "ctrl+c", Help: "back to home"},
+		{Key: "ctrl+c", Help: "cancel in-flight request; stay in request"},
 
 		{Key: "4", Help: "focus response"},
 		{Key: "y", Help: "yank focused value"},

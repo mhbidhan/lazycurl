@@ -89,7 +89,8 @@ key/value tables.
 | `ctrl+l`                       | focus request panel                             |
 | `enter`                        | activate section; press again to edit the body  |
 | `esc`                          | deactivate section (or clear request)           |
-| `q` / `ctrl+c`                 | back to home from any active request section    |
+| `q`                            | back to home from any active request section    |
+| `ctrl+c`                       | cancel in-flight request; stay in request view |
 | `j` / `k`                      | scroll the active section or move table rows    |
 | `g` / `G`                      | jump to top/bottom of the active section        |
 | `ctrl+m`                       | focus method; `enter` opens method picker       |

@@ -35,9 +35,7 @@ func (s *RequestScreen) executeCommand() tea.Cmd {
 		}
 		return nil
 	case "q", ":q":
-		s.temp = make(map[string]string)
-		s.mode = modeNormal
-		return func() tea.Msg { return BackToHomeMsg{} }
+		return s.backHome()
 	default:
 		s.mode = modeNormal
 		s.message = "Unknown command"

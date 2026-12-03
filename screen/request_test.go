@@ -722,14 +722,14 @@ func TestRequestSectionActivationCycle(t *testing.T) {
 		t.Fatalf("section=%v", s.focus.Section)
 	}
 
-	// Ctrl+C deactivates too.
+	// Ctrl+C cancels in-flight work without changing request-section focus.
 	s.Update(tea.KeyMsg{Type: tea.KeyCtrlM})
 	if !s.focus.IsActive(SectionResponse) {
 		t.Fatal("enter did not activate response")
 	}
 	s.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
-	if s.focus.Active != NoActiveSection {
-		t.Fatal("ctrl+c did not deactivate")
+	if !s.focus.IsActive(SectionResponse) {
+		t.Fatal("ctrl+c changed request-section focus")
 	}
 }
 
@@ -911,23 +911,47 @@ func TestRequestQBackHomeFromAnySection(t *testing.T) {
 	}
 }
 
-func TestRequestCtrlCBackHomeFromAnySection(t *testing.T) {
+func TestRequestCtrlCCancelsInFlightButStaysInRequest(t *testing.T) {
 	for _, section := range []RequestSection{SectionMethod, SectionURL, SectionRequest, SectionResponse} {
 		s, _, _ := newRequestScreen(t)
 		s.focus.SetPane(PaneRequest)
 		s.focus.SetSection(section)
 		s.focus.Activate()
+		s.running = true
+		cancelled := false
+		s.cancel = func() { cancelled = true }
 
 		_, cmd := s.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
-		if cmd == nil {
-			t.Fatalf("ctrl+c returned no command for section %v", section)
+		if cmd != nil {
+			t.Fatalf("ctrl+c returned command %T for section %v", cmd(), section)
 		}
-		if _, ok := cmd().(BackToHomeMsg); !ok {
-			t.Fatalf("ctrl+c returned %T for section %v", cmd(), section)
+		if !cancelled {
+			t.Fatalf("ctrl+c did not cancel in-flight request for section %v", section)
 		}
-		if s.focus.Active != NoActiveSection {
-			t.Fatalf("active section not cleared for %v", section)
+		if s.running {
+			t.Fatalf("request still running for section %v", section)
 		}
+		if !s.focus.RequestFocused() {
+			t.Fatalf("ctrl+c left request overview for section %v", section)
+		}
+		if !s.focus.IsActive(section) {
+			t.Fatalf("active section changed for %v", section)
+		}
+	}
+}
+
+func TestRequestCtrlCWithoutInFlightIsNoOp(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.focus.Activate()
+
+	_, cmd := s.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if cmd != nil {
+		t.Fatalf("ctrl+c returned %T", cmd())
+	}
+	if !s.focus.RequestFocused() || !s.focus.IsActive(SectionRequest) {
+		t.Fatalf("ctrl+c changed focus: %+v", s.focus)
 	}
 }
 

@@ -166,7 +166,8 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Mode priority: command > edit > normal.
 	if s.mode == modeCommand {
 		if key.Matches(keyMsg, s.keybind.Cancel) {
-			return s, s.backHome()
+			s.cancelInFlight()
+			return s, nil
 		}
 		switch {
 		case keyMsg.Type == tea.KeyEsc:
@@ -193,7 +194,8 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		if key.Matches(keyMsg, s.keybind.Cancel) {
-			return s, s.backHome()
+			s.cancelInFlight()
+			return s, nil
 		}
 		var cmd tea.Cmd
 		if s.editField == "url" {
@@ -382,8 +384,11 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		return s, nil
-	case key.Matches(keyMsg, kb.Quit) || key.Matches(keyMsg, kb.Cancel):
+	case key.Matches(keyMsg, kb.Quit):
 		return s, s.backHome()
+	case key.Matches(keyMsg, kb.Cancel):
+		s.cancelInFlight()
+		return s, nil
 	case key.Matches(keyMsg, kb.Escape):
 		if s.focus.RequestFocused() && s.focus.Active != NoActiveSection {
 			s.deactivate()
@@ -589,16 +594,24 @@ func wrapCmd(cmd tea.Cmd, fn func(tea.Msg) tea.Msg) tea.Cmd {
 	}
 }
 
+// cancelInFlight cancels a running request without leaving request overview.
+func (s *RequestScreen) cancelInFlight() {
+	if !s.running {
+		return
+	}
+	if s.cancel != nil {
+		s.cancel()
+	}
+	s.cancel = nil
+	s.running = false
+	s.message = "Canceled"
+	s.syncChromes()
+}
+
 // backHome leaves the request workspace from any request section, cancelling
 // any in-flight request first.
 func (s *RequestScreen) backHome() tea.Cmd {
-	if s.running {
-		if s.cancel != nil {
-			s.cancel()
-		}
-		s.cancel = nil
-		s.running = false
-	}
+	s.cancelInFlight()
 	s.mode = modeNormal
 	s.command = ""
 	s.editField = ""
