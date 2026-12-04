@@ -46,7 +46,7 @@ func (p *MethodPicker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if p.cursor > 0 {
 			p.cursor--
 		}
-	case key.Matches(keyMsg, key.NewBinding(key.WithKeys("enter"))):
+	case key.Matches(keyMsg, key.NewBinding(key.WithKeys("enter", "ctrl+j"))):
 		method := p.methods[p.cursor]
 		return p, func() tea.Msg { return MethodSelectedMsg{Method: method} }
 	case key.Matches(keyMsg, key.NewBinding(key.WithKeys("esc", "ctrl+c"))):

@@ -54,7 +54,7 @@ func NewExplorerKeys() *ExplorerKeys {
 			key.WithHelp("l/right", "expand"),
 		),
 		Toggle: key.NewBinding(
-			key.WithKeys("enter"),
+			key.WithKeys("enter", "ctrl+j"),
 			key.WithHelp("enter", "toggle directory"),
 		),
 		Top: key.NewBinding(
@@ -70,7 +70,7 @@ func NewExplorerKeys() *ExplorerKeys {
 			key.WithHelp("/", "filter nodes"),
 		),
 		Submit: key.NewBinding(
-			key.WithKeys("enter"),
+			key.WithKeys("enter", "ctrl+j"),
 			key.WithHelp("enter", "apply filter"),
 		),
 		Cancel: key.NewBinding(

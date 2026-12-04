@@ -46,7 +46,7 @@ func NewRequestKeys() *RequestKeys {
 		helpModel: help.New(),
 
 		Help:          key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "keybinds")),
-		Enter:         key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "activate section/edit body")),
+		Enter:         key.NewBinding(key.WithKeys("enter", "ctrl+j"), key.WithHelp("enter", "activate section/edit body")),
 		NextFocus:     key.NewBinding(key.WithKeys("tab", "j"), key.WithHelp("tab/j", "next focus")),
 		PrevFocus:     key.NewBinding(key.WithKeys("shift+tab", "k"), key.WithHelp("shift+tab/k", "previous focus")),
 		FocusLeft:     key.NewBinding(key.WithKeys("h"), key.WithHelp("h", "focus left")),
@@ -56,7 +56,7 @@ func NewRequestKeys() *RequestKeys {
 		Escape:        key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "deactivate/back")),
 		Cancel:        key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "cancel in-flight request; stay in request")),
 		Quit:          key.NewBinding(key.WithKeys("q"), key.WithHelp("q", "back to home")),
-		Collections:   key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "collections")),
+		Collections:   key.NewBinding(key.WithKeys("C"), key.WithHelp("C", "collections")),
 
 		ResponseFocus: key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "response")),
 		Execute:       key.NewBinding(key.WithKeys("ctrl+enter"), key.WithHelp("ctrl+enter", "execute request")),
@@ -68,9 +68,9 @@ func NewRequestKeys() *RequestKeys {
 		PrevTab:    key.NewBinding(key.WithKeys("["), key.WithHelp("[", "previous tab")),
 		NextTab:    key.NewBinding(key.WithKeys("]"), key.WithHelp("]", "next tab")),
 
-		ExportCurl: key.NewBinding(key.WithKeys("C"), key.WithHelp("C", "export curl")),
+		ExportCurl: key.NewBinding(key.WithKeys("X"), key.WithHelp("X", "export curl")),
 
-		Send: key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "send request")),
+		Send: key.NewBinding(key.WithKeys("enter", "ctrl+j"), key.WithHelp("enter", "send request")),
 	}
 }
 
@@ -91,7 +91,7 @@ func (k *RequestKeys) GetKeybinds() []KeyInfo {
 		{Key: "esc", Help: "deactivate or clear request"},
 		{Key: "q", Help: "back to home"},
 		{Key: "ctrl+c", Help: "cancel in-flight request; stay in request"},
-		{Key: "C", Help: "export curl"},
+		{Key: "X", Help: "export curl"},
 		{Key: "e", Help: "edit body, headers, or params JSON in $EDITOR"},
 
 		{Key: "4", Help: "focus response"},
@@ -103,7 +103,7 @@ func (k *RequestKeys) GetKeybinds() []KeyInfo {
 		{Key: "[", Help: "previous tab"},
 		{Key: "]", Help: "next tab"},
 		{Key: "g/G", Help: "active section top/bottom"},
-		{Key: "c", Help: "collections"},
+		{Key: "C", Help: "collections"},
 		{Key: "I", Help: "import curl"},
 	}
 }

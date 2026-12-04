@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/mhbidhan/lazycurl/chrome"
 	"github.com/mhbidhan/lazycurl/curl"
+	"github.com/mhbidhan/lazycurl/keybind"
 	"github.com/mhbidhan/lazycurl/store"
 	"github.com/mhbidhan/lazycurl/ui"
 )
@@ -25,6 +26,11 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	if _, ok := msg.(chrome.DismissPopup); ok {
+		// A popup inside the embedded explorer owns the message; do not let
+		// the request panel close only its own popup manager.
+		if s.focus.ExplorerFocused() && s.explorer.pm.IsOpen() {
+			return s, s.updateEmbeddedExplorer(msg)
+		}
 		if id, _ := s.pm.Active(); id != "" {
 			s.pm.Close(id)
 		}
@@ -62,6 +68,21 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	if ev, ok := msg.(chrome.NamePromptEvent); ok {
+		// NamePromptPopup reports back to its owner. When the owner is the
+		// embedded explorer, forward the event instead of consuming it as a
+		// request key/value edit; otherwise creating a node with enter and
+		// cancelling it with ctrl+c leave the nested prompt open.
+		if s.focus.ExplorerFocused() && s.explorer.pm.IsOpen() {
+			return s, s.updateEmbeddedExplorer(msg)
+		}
+		if id, _ := s.pm.Active(); id == requestNamePopup {
+			s.pm.Close(requestNamePopup)
+		}
+		if ev.Cancel {
+			s.pendingKV = ""
+			s.syncChromes()
+			return s, nil
+		}
 		if s.pendingKV == "body" {
 			s.temp["body"] = ev.Value
 			s.pendingKV = ""
@@ -205,7 +226,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				s.command = s.command[:len(s.command)-1]
 			}
 			return s, nil
-		case keyMsg.Type == tea.KeyEnter:
+		case keybind.IsEnter(keyMsg):
 			return s, s.executeCommand()
 		case len(keyMsg.Runes) > 0:
 			s.command += string(keyMsg.Runes)
@@ -216,6 +237,10 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	if s.mode == modeEdit {
 		if keyMsg.Type == tea.KeyEsc {
+			s.exitEdit()
+			return s, nil
+		}
+		if keybind.IsEnter(keyMsg) {
 			s.exitEdit()
 			return s, nil
 		}
@@ -267,11 +292,11 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	// ctrl+m is reported as KeyCtrlM by Bubble Tea, but its string form is
-	// "enter", so match the key type directly. In the explorer this opens the
-	// selected request; in the request panel it focuses sections and opens the
-	// raw body editor.
-	if keyMsg.Type == tea.KeyCtrlM {
+	// Bubble Tea reports carriage return as KeyEnter/KeyCtrlM and line feed as
+	// KeyCtrlJ on terminals configured for LF. keybind.IsEnter accepts every
+	// representation. In the explorer this opens the selected request; in the
+	// request panel it focuses sections and opens the raw body editor.
+	if keybind.IsEnter(keyMsg) {
 		if s.focus.ExplorerFocused() {
 			model, cmd := s.explorer.Update(msg)
 			s.explorer = model.(*ExplorerScreen)
@@ -446,13 +471,13 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.pm.Open(requestBodyTypePopup)
 		}
 		return s, nil
-	case keyMsg.String() == "r":
-		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.requestChrome.Tab() == int(TabBody) && s.effective("bodyType") == "raw" {
+	case s.focus.RequestFocused() && keyMsg.String() == "r":
+		if s.focus.Section == SectionRequest && s.requestChrome.Tab() == int(TabBody) && s.effective("bodyType") == "raw" {
 			s.pm.Open(requestRawTypePopup)
 		}
 		return s, nil
-	case keyMsg.String() == "a":
-		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.requestChrome.KVField() != "" {
+	case s.focus.RequestFocused() && keyMsg.String() == "a":
+		if s.focus.Section == SectionRequest && s.requestChrome.KVField() != "" {
 			field := s.requestChrome.KVField()
 			rows := s.currentKVRows()
 			rows = append(rows, store.KeyValueField{Key: "", Value: "", Type: "text", Enabled: true})
@@ -461,8 +486,8 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.syncChromes()
 		}
 		return s, nil
-	case keyMsg.String() == "d":
-		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.requestChrome.KVField() != "" {
+	case s.focus.RequestFocused() && keyMsg.String() == "d":
+		if s.focus.Section == SectionRequest && s.requestChrome.KVField() != "" {
 			field := s.requestChrome.KVField()
 			rows := s.currentKVRows()
 			idx := s.requestChrome.KVSelected(field)
@@ -620,6 +645,12 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	return s, nil
+}
+
+func (s *RequestScreen) updateEmbeddedExplorer(msg tea.Msg) tea.Cmd {
+	model, cmd := s.explorer.Update(msg)
+	s.explorer = model.(*ExplorerScreen)
+	return wrapCmd(cmd, s.convertBack)
 }
 
 func (s *RequestScreen) convertBack(msg tea.Msg) tea.Msg {

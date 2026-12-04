@@ -1142,9 +1142,9 @@ func TestCurlExportPopupOpensWithEffectiveRequest(t *testing.T) {
 	s.temp["bodyType"] = "raw"
 	s.temp["bodyRawType"] = "json"
 	s.syncChromes()
-	s.Update(keyMsg("C"))
+	s.Update(keyMsg("X"))
 	if !s.pm.IsOpen() {
-		t.Fatal("C did not open curl export")
+		t.Fatal("X did not open curl export")
 	}
 	if view := s.View(); !strings.Contains(view, "curl -X 'POST'") || !strings.Contains(view, "https://example.com") {
 		t.Fatalf("export view:\n%s", view)
@@ -1154,9 +1154,9 @@ func TestCurlExportPopupOpensWithEffectiveRequest(t *testing.T) {
 func TestRequestCollectionsKeyOpensPopup(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	s.focus.SetPane(PaneRequest)
-	s.Update(keyMsg("c"))
+	s.Update(keyMsg("C"))
 	id, popup := s.pm.Active()
 	if id != chrome.PopupCollections || popup == nil {
-		t.Fatalf("c did not open collections popup: id=%q popup=%T", id, popup)
+		t.Fatalf("C did not open collections popup: id=%q popup=%T", id, popup)
 	}
 }

@@ -48,7 +48,7 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if p.cursor > 0 {
 			p.cursor--
 		}
-	case key.Matches(keyMsg, key.NewBinding(key.WithKeys("enter"))):
+	case key.Matches(keyMsg, key.NewBinding(key.WithKeys("enter", "ctrl+j"))):
 		value := p.options[p.cursor]
 		return p, func() tea.Msg { return PickerSelectedMsg{Value: value} }
 	case key.Matches(keyMsg, key.NewBinding(key.WithKeys("esc", "ctrl+c"))):

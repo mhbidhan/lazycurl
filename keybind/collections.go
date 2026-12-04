@@ -52,11 +52,11 @@ func NewCollectionKeys() *CollectionKeys {
 			key.WithHelp("ctrl+e", "rename collection"),
 		),
 		Submit: key.NewBinding(
-			key.WithKeys("enter"),
+			key.WithKeys("enter", "ctrl+j"),
 			key.WithHelp("enter", "apply filter"),
 		),
 		Open: key.NewBinding(
-			key.WithKeys("enter"),
+			key.WithKeys("enter", "ctrl+j"),
 			key.WithHelp("enter", "open collection"),
 		),
 	}

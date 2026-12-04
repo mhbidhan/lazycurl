@@ -15,7 +15,7 @@ type NamePromptKeys struct {
 func NewNamePromptKeys() *NamePromptKeys {
 	return &NamePromptKeys{
 		Submit: key.NewBinding(
-			key.WithKeys("enter"),
+			key.WithKeys("enter", "ctrl+j"),
 			key.WithHelp("enter", "submit"),
 		),
 		Cancel: key.NewBinding(
