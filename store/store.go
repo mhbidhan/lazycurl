@@ -8,6 +8,28 @@ import (
 	"gorm.io/gorm"
 )
 
+// Store is the persistence boundary used by screens and chromes. Package-level
+// pure helpers remain for key/value parsing; all database access goes through
+// this interface.
+type Store interface {
+	GetCollections() ([]Collection, error)
+	SaveCollection(*Collection) error
+	DeleteCollection(uint) error
+
+	GetNode(uint) (Node, error)
+	GetNodes(uint) ([]Node, error)
+	CreateNode(uint, *uint, uint, string, NodeType) (Node, error)
+	RenameNode(uint, string) error
+	DeleteNode(uint) error
+	MoveNode(uint, *uint, uint) error
+	CopyNode(uint, *uint, uint) (Node, error)
+	ReorderNode(uint, int) error
+
+	SaveRequest(*Request) error
+	GetRequest(uint) (*Request, error)
+	DeleteRequest(uint) error
+}
+
 // InitDB opens the local SQLite database and migrates the collection schema.
 // The file lives in tmp/ relative to the working directory.
 func InitDB() *gorm.DB {
