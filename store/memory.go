@@ -31,7 +31,7 @@ func NewMemoryStore() (*MemoryStore, error) {
 	} else {
 		return nil, err
 	}
-	if err := db.AutoMigrate(&Collection{}, &Request{}, &Node{}); err != nil {
+	if err := db.AutoMigrate(&Collection{}, &Request{}, &Node{}, &Environment{}); err != nil {
 		return nil, err
 	}
 	return &MemoryStore{DBStore: NewDBStore(db)}, nil

@@ -14,7 +14,7 @@ func testDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&Collection{}, &Request{}, &Node{}); err != nil {
+	if err := db.AutoMigrate(&Collection{}, &Request{}, &Node{}, &Environment{}); err != nil {
 		t.Fatal(err)
 	}
 	return db
@@ -35,6 +35,9 @@ func TestInitDB(t *testing.T) {
 	}
 	if !db.Migrator().HasTable(&Node{}) {
 		t.Fatal("nodes table was not migrated")
+	}
+	if !db.Migrator().HasTable(&Environment{}) {
+		t.Fatal("environments table was not migrated")
 	}
 }
 

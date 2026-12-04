@@ -49,3 +49,17 @@ func (s *DBStore) GetRequest(id uint) (*Request, error) { return GetRequest(s.DB
 func (s *DBStore) DeleteRequest(id uint) error { return DeleteRequest(s.DB, id) }
 
 var _ Store = (*DBStore)(nil)
+
+func (s *DBStore) GetEnvironments(collectionID uint) ([]Environment, error) {
+	return GetEnvironments(s.DB, collectionID)
+}
+
+func (s *DBStore) GetEnvironment(id uint) (*Environment, error) { return GetEnvironment(s.DB, id) }
+
+func (s *DBStore) SaveEnvironment(env *Environment) error { return SaveEnvironment(s.DB, env) }
+
+func (s *DBStore) DeleteEnvironment(id uint) error { return DeleteEnvironment(s.DB, id) }
+
+func (s *DBStore) SetActiveEnvironment(collectionID uint, envID *uint) error {
+	return SetActiveEnvironment(s.DB, collectionID, envID)
+}

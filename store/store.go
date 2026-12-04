@@ -28,6 +28,12 @@ type Store interface {
 	SaveRequest(*Request) error
 	GetRequest(uint) (*Request, error)
 	DeleteRequest(uint) error
+
+	GetEnvironments(collectionID uint) ([]Environment, error)
+	GetEnvironment(id uint) (*Environment, error)
+	SaveEnvironment(*Environment) error
+	DeleteEnvironment(id uint) error
+	SetActiveEnvironment(collectionID uint, envID *uint) error
 }
 
 // InitDB opens the local SQLite database and migrates the collection schema.
@@ -44,7 +50,7 @@ func InitDB() *gorm.DB {
 
 	// Schema migrations. Requests migrate before nodes so request foreign keys
 	// have a target table; nodes migrate after collections for the same reason.
-	if err := db.AutoMigrate(&Collection{}, &Request{}, &Node{}); err != nil {
+	if err := db.AutoMigrate(&Collection{}, &Request{}, &Node{}, &Environment{}); err != nil {
 		log.Fatal("Failed to migrate database:", err)
 	}
 
