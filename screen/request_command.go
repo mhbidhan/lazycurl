@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/mhbidhan/lazycurl/store"
 )
 
 func (s *RequestScreen) executeCommand() tea.Cmd {
@@ -12,13 +11,8 @@ func (s *RequestScreen) executeCommand() tea.Cmd {
 	s.command = ""
 	switch cmd {
 	case "w", ":w":
-		req := s.request
-		req.Method = s.effective("method")
-		req.URL = s.effective("url")
-		req.Body = s.effective("body")
-		req.Headers = s.effective("headers")
-		req.Query = s.effective("query")
-		if err := store.SaveRequest(s.db, &req); err != nil {
+		req := s.effectiveRequest()
+		if err := s.store.SaveRequest(&req); err != nil {
 			s.mode = modeNormal
 			s.message = "Error: " + err.Error()
 			return nil

@@ -124,10 +124,6 @@ func (c *RequestChrome) Reset() {
 // KVField returns the structured field for the current tab.
 func (c *RequestChrome) KVField() string {
 	switch c.tab {
-	case 1:
-		return "query"
-	case 2:
-		return "headers"
 	case 0:
 		switch c.data.BodyType {
 		case "form-data":
@@ -217,9 +213,9 @@ func (c *RequestChrome) buildContent() string {
 		}
 		return b.String()
 	case 1:
-		return renderKVRows(c.data.Query, c.KVSelected("query"))
+		return RenderKeyValueLines(c.data.Query, "(no params)")
 	case 2:
-		return renderKVRows(c.data.Headers, c.KVSelected("headers"))
+		return RenderKeyValueLines(c.data.Headers, "(no headers)")
 	}
 	return ""
 }

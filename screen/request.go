@@ -10,21 +10,21 @@ import (
 	"github.com/mhbidhan/lazycurl/keybind"
 	"github.com/mhbidhan/lazycurl/store"
 	"github.com/mhbidhan/lazycurl/ui"
-	"gorm.io/gorm"
 )
 
 const (
-	requestHelpPopup     chrome.PopupID = "request_help"
-	requestMethodPopup   chrome.PopupID = "request_method"
-	requestBodyTypePopup chrome.PopupID = "request_body_type"
-	requestRawTypePopup  chrome.PopupID = "request_raw_type"
-	requestNamePopup     chrome.PopupID = "request_name"
+	requestHelpPopup       chrome.PopupID = "request_help"
+	requestMethodPopup     chrome.PopupID = "request_method"
+	requestBodyTypePopup   chrome.PopupID = "request_body_type"
+	requestRawTypePopup    chrome.PopupID = "request_raw_type"
+	requestNamePopup       chrome.PopupID = "request_name"
+	requestCurlExportPopup chrome.PopupID = "request_curl_export"
 )
 
 // RequestScreen hosts the explorer pane and request panel side by side. It owns
 // coordination and state; the four chromes own their own layout and rendering.
 type RequestScreen struct {
-	db         *gorm.DB
+	store      store.Store
 	collection store.Collection
 	node       store.Node
 	request    store.Request
@@ -65,16 +65,16 @@ type RequestScreen struct {
 }
 
 // NewRequestScreen builds the request workspace for a collection node.
-func NewRequestScreen(db *gorm.DB, coll store.Collection, node store.Node, w, h int) *RequestScreen {
+func NewRequestScreen(storeImpl store.Store, coll store.Collection, node store.Node, w, h int) *RequestScreen {
 	req := store.Request{}
 	if node.RequestID != nil {
-		if loaded, err := store.GetRequest(db, *node.RequestID); err == nil && loaded != nil {
+		if loaded, err := storeImpl.GetRequest(*node.RequestID); err == nil && loaded != nil {
 			req = *loaded
 		}
 	}
 
 	keys := keybind.NewRequestKeys()
-	explorer := NewExplorerScreen(db, coll, w, h)
+	explorer := NewExplorerScreen(storeImpl, coll, w, h)
 	explorer.SetShowHelp(false)
 	explorer.FocusNode(node.ID)
 
@@ -91,7 +91,7 @@ func NewRequestScreen(db *gorm.DB, coll store.Collection, node store.Node, w, h 
 	pm.Register(requestNamePopup, namePrompt)
 
 	s := &RequestScreen{
-		db:             db,
+		store:          storeImpl,
 		collection:     coll,
 		node:           node,
 		request:        req,
@@ -316,4 +316,9 @@ func (s *RequestScreen) requestPanelView() string {
 		Width(s.requestWidth).
 		Height(s.paneHeight).
 		Render(lipgloss.JoinVertical(lipgloss.Top, top, bottom))
+}
+
+// AllowsGlobalKeys reports whether a root-level key may open.
+func (s *RequestScreen) AllowsGlobalKeys() bool {
+	return s.mode == modeNormal && !s.pm.IsOpen() && !s.explorer.pm.IsOpen()
 }

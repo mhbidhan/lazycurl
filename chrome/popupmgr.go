@@ -19,6 +19,7 @@ type PopupID string
 const (
 	PopupHelp        PopupID = "help"
 	PopupCollections PopupID = "collections"
+	PopupCurlImport  PopupID = "curl_import"
 )
 
 // Sizer is implemented by popups that need to know the area they render into.

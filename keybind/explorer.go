@@ -127,7 +127,7 @@ func NewExplorerKeys() *ExplorerKeys {
 // ShortHelp renders the hint line on the explorer screen.
 func (k *ExplorerKeys) ShortHelp() string {
 	return k.helpModel.ShortHelpView([]key.Binding{
-		k.CursorDown, k.CursorUp, k.Toggle, k.AddChild, k.Cut, k.Copy, k.Paste, k.Help, k.Back,
+		k.CursorDown, k.CursorUp, k.Toggle, k.AddChild, k.Cut, k.Copy, k.Paste, k.Help, k.Back, GlobalImport,
 	})
 }
 
@@ -153,5 +153,6 @@ func (k *ExplorerKeys) GetKeybinds() []KeyInfo {
 		{Key: "K", Help: "move node up"},
 		{Key: "?", Help: "keybinds"},
 		{Key: "esc/q", Help: "back to home"},
+		{Key: "I", Help: "import curl"},
 	}
 }

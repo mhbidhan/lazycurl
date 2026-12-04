@@ -26,7 +26,7 @@ func (c *CollectionsPopup) updateCreate(msg tea.Msg) tea.Cmd {
 
 	var err error
 	if name := strings.TrimSpace(ev.Value); !ev.Cancel && name != "" {
-		err = store.SaveCollection(c.db, store.NewCollection(name))
+		err = c.store.SaveCollection(store.NewCollection(name))
 	}
 	err = errors.Join(err, c.reload())
 

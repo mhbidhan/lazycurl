@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/mhbidhan/lazycurl/store"
 )
 
 // askDelete asks before deleting the selected collection. The confirm popup is
@@ -31,7 +30,7 @@ func (c *CollectionsPopup) updateDelete(msg tea.Msg) tea.Cmd {
 	c.pm.Close(confirmPopup)
 	var err error
 	if ev.Confirmed && c.target != nil {
-		err = store.DeleteCollection(c.db, c.target.ID)
+		err = c.store.DeleteCollection(c.target.ID)
 	}
 	err = errors.Join(err, c.reload())
 

@@ -47,3 +47,20 @@ func (s *RequestScreen) currentKVRows() []store.KeyValueField {
 func (s *RequestScreen) setKVRows(field string, rows []store.KeyValueField) {
 	s.temp[field] = store.MarshalKeyValueFields(rows)
 }
+
+// effectiveRequest copies the persisted request and applies every unsaved
+// temporary edit, including body type fields.
+func (s *RequestScreen) effectiveRequest() store.Request {
+	req := s.request
+	req.Method = s.effective("method")
+	req.URL = s.effective("url")
+	req.Headers = s.effective("headers")
+	req.Query = s.effective("query")
+	req.BodyType = s.effective("bodyType")
+	req.BodyRawType = s.effective("bodyRawType")
+	req.Body = s.effective("body")
+	req.BodyFormData = s.effective("bodyFormData")
+	req.BodyURLEncoded = s.effective("bodyURLEncoded")
+	store.NormalizeRequest(&req)
+	return req
+}

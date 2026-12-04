@@ -14,9 +14,13 @@ type OpenRequestMsg struct {
 	Collection store.Collection
 	Node       store.Node
 	Request    store.Request
+	Store      store.Store
 }
 
 // MethodSelectedMsg is emitted by the method picker when a method is chosen.
 type MethodSelectedMsg struct {
 	Method string
 }
+
+// CurlImportedMsg carries a parsed curl request to Root for temp creation.
+type CurlImportedMsg struct{ Request store.Request }

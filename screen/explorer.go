@@ -10,7 +10,6 @@ import (
 	"github.com/mhbidhan/lazycurl/store"
 	"github.com/mhbidhan/lazycurl/theme"
 	"github.com/mhbidhan/lazycurl/ui"
-	"gorm.io/gorm"
 )
 
 // Rows the explorer reserves around the tree viewport. The filter field is
@@ -52,7 +51,7 @@ type BackToHomeMsg struct{}
 
 // ExplorerScreen is a full-screen tree browser for one collection.
 type ExplorerScreen struct {
-	db         *gorm.DB
+	store      store.Store
 	collection store.Collection
 	width      int
 	height     int
@@ -83,10 +82,10 @@ type ExplorerScreen struct {
 }
 
 // NewExplorerScreen builds the explorer for a collection and loads its tree.
-func NewExplorerScreen(db *gorm.DB, coll store.Collection, w, h int) *ExplorerScreen {
+func NewExplorerScreen(store store.Store, coll store.Collection, w, h int) *ExplorerScreen {
 	keys := keybind.NewExplorerKeys()
 	s := &ExplorerScreen{
-		db:         db,
+		store:      store,
 		collection: coll,
 		keybind:    keys,
 		tree:       newExplorerTree(max(w, 1), max(h, 1)),
@@ -130,7 +129,7 @@ func (s *ExplorerScreen) SetShowHelp(show bool) {
 // reload re-reads the collection's nodes and redraws the tree. Every edit ends
 // here so the model and the view cannot drift apart.
 func (s *ExplorerScreen) reload() error {
-	nodes, err := store.GetNodes(s.db, s.collection.ID)
+	nodes, err := s.store.GetNodes(s.collection.ID)
 	s.tree.load(nodes)
 	return err
 }
@@ -210,12 +209,12 @@ func (s *ExplorerScreen) updateTreeKeys(msg tea.KeyMsg) tea.Cmd {
 		if row, ok := s.tree.current(); ok && row.Node.Type == store.NodeTypeRequest {
 			req := store.Request{}
 			if row.Node.RequestID != nil {
-				if loaded, err := store.GetRequest(s.db, *row.Node.RequestID); err == nil && loaded != nil {
+				if loaded, err := s.store.GetRequest(*row.Node.RequestID); err == nil && loaded != nil {
 					req = *loaded
 				}
 			}
 			return func() tea.Msg {
-				return chrome.OpenRequestMsg{Collection: s.collection, Node: row.Node, Request: req}
+				return chrome.OpenRequestMsg{Collection: s.collection, Node: row.Node, Request: req, Store: s.store}
 			}
 		}
 		s.tree.toggle()
@@ -297,3 +296,6 @@ func fillScreen(w, h int, content string) string {
 		Align(lipgloss.Top, lipgloss.Left).
 		Render(cropped)
 }
+
+// AllowsGlobalKeys reports whether a root-level key may open.
+func (s *ExplorerScreen) AllowsGlobalKeys() bool { return !s.pm.IsOpen() && s.state == stateTree }

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/mhbidhan/lazycurl/store"
 )
 
 // askRename shows the name prompt for the selected collection, pre-filled with
@@ -63,7 +62,7 @@ func (c *CollectionsPopup) finishRename(confirmed bool) tea.Cmd {
 	if confirmed && c.target != nil {
 		coll := *c.target
 		coll.Name = c.pendingName
-		err = store.SaveCollection(c.db, &coll)
+		err = c.store.SaveCollection(&coll)
 	}
 	err = errors.Join(err, c.reload())
 

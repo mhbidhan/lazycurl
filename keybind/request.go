@@ -31,6 +31,8 @@ type RequestKeys struct {
 	PrevTab    key.Binding
 	NextTab    key.Binding
 
+	ExportCurl key.Binding
+
 	Send key.Binding
 
 	// Explorer-side bindings are reused from ExplorerKeys when the explorer
@@ -64,12 +66,14 @@ func NewRequestKeys() *RequestKeys {
 		PrevTab:    key.NewBinding(key.WithKeys("["), key.WithHelp("[", "previous tab")),
 		NextTab:    key.NewBinding(key.WithKeys("]"), key.WithHelp("]", "next tab")),
 
+		ExportCurl: key.NewBinding(key.WithKeys("C"), key.WithHelp("C", "export curl")),
+
 		Send: key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "send request")),
 	}
 }
 
 func (k *RequestKeys) ShortHelp() string {
-	return k.helpModel.ShortHelpView([]key.Binding{k.Enter, k.NextFocus, k.PrevFocus, k.FocusLeft, k.FocusRight, k.FocusExplorer, k.FocusRequest, k.Help, k.Escape, k.Quit, k.Cancel})
+	return k.helpModel.ShortHelpView([]key.Binding{k.Enter, k.NextFocus, k.PrevFocus, k.FocusLeft, k.FocusRight, k.FocusExplorer, k.FocusRequest, k.ExportCurl, k.Help, k.Escape, k.Quit, k.Cancel, GlobalImport})
 }
 
 func (k *RequestKeys) GetKeybinds() []KeyInfo {
@@ -85,6 +89,8 @@ func (k *RequestKeys) GetKeybinds() []KeyInfo {
 		{Key: "esc", Help: "deactivate or clear request"},
 		{Key: "q", Help: "back to home"},
 		{Key: "ctrl+c", Help: "cancel in-flight request; stay in request"},
+		{Key: "C", Help: "export curl"},
+		{Key: "e", Help: "edit body, headers, or params JSON in $EDITOR"},
 
 		{Key: "4", Help: "focus response"},
 		{Key: "y", Help: "yank focused value"},
@@ -95,5 +101,6 @@ func (k *RequestKeys) GetKeybinds() []KeyInfo {
 		{Key: "[", Help: "previous tab"},
 		{Key: "]", Help: "next tab"},
 		{Key: "g/G", Help: "active section top/bottom"},
+		{Key: "I", Help: "import curl"},
 	}
 }

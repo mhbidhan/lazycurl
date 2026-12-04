@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/mhbidhan/lazycurl/chrome"
+	"github.com/mhbidhan/lazycurl/curl"
 	"github.com/mhbidhan/lazycurl/store"
 	"github.com/mhbidhan/lazycurl/ui"
 )
@@ -61,7 +62,10 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	if ev, ok := msg.(chrome.NamePromptEvent); ok {
-		if s.pendingKV != "" {
+		if s.pendingKV == "body" {
+			s.temp["body"] = ev.Value
+			s.pendingKV = ""
+		} else if s.pendingKV != "" {
 			rows, _ := store.ParseKeyValueFields(s.effective(s.pendingKV))
 			if s.pendingRow >= 0 && s.pendingRow < len(rows) {
 				if s.pendingCol == 0 {
@@ -72,8 +76,6 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				s.setKVRows(s.pendingKV, rows)
 			}
 			s.pendingKV = ""
-		} else if s.pendingKV == "body" {
-			s.temp["body"] = ev.Value
 		}
 		s.syncChromes()
 		return s, nil
@@ -92,16 +94,40 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		content := string(data)
-		if ev.Field == "url" {
+		switch ev.Field {
+		case "headers", "query":
+			rows, err := parseHeaderParamJSON(content)
+			if err != nil {
+				s.message = "Invalid JSON: " + err.Error()
+				return s, nil
+			}
+			normalized := store.MarshalKeyValueFields(rows)
+			originalRows, _ := store.ParseKeyValueFields(s.effective(ev.Field))
+			original := store.MarshalKeyValueFields(originalRows)
+			if normalized != original {
+				s.temp[ev.Field] = normalized
+				s.message = "Edited"
+			} else {
+				delete(s.temp, ev.Field)
+				s.message = "No changes"
+			}
+		case "url":
 			content = strings.TrimRight(content, "\n")
-		}
-		original := s.effective(ev.Field)
-		if content != original {
-			s.temp[ev.Field] = content
-			s.message = "Edited"
-		} else {
-			delete(s.temp, ev.Field)
-			s.message = "No changes"
+			if content != s.effective(ev.Field) {
+				s.temp[ev.Field] = content
+				s.message = "Edited"
+			} else {
+				delete(s.temp, ev.Field)
+				s.message = "No changes"
+			}
+		default:
+			if content != s.effective(ev.Field) {
+				s.temp[ev.Field] = content
+				s.message = "Edited"
+			} else {
+				delete(s.temp, ev.Field)
+				s.message = "No changes"
+			}
 		}
 		s.syncChromes()
 		return s, nil
@@ -194,6 +220,7 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		if key.Matches(keyMsg, s.keybind.Cancel) {
+			s.exitEdit()
 			s.cancelInFlight()
 			return s, nil
 		}
@@ -469,6 +496,10 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if s.focus.Section == SectionRequest {
 			switch RequestTab(s.requestChrome.Tab()) {
+			case TabParams:
+				return s, s.startExternalEditor("query")
+			case TabHeaders:
+				return s, s.startExternalEditor("headers")
 			case TabBody:
 				if s.effective("bodyType") == "raw" {
 					return s, s.startExternalEditor("body")
@@ -479,20 +510,28 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					prompt.SetSize(s.width, s.height)
 					s.pm.Register(requestNamePopup, prompt)
 					s.pm.Open(requestNamePopup)
+					return s, nil
+				}
+				// Only form-data and urlencoded body rows retain prompt editing.
+				field := s.requestChrome.KVField()
+				rows := s.currentKVRows()
+				idx := s.requestChrome.KVSelected(field)
+				if field != "" && idx >= 0 && idx < len(rows) {
+					s.pendingKV = field
+					s.pendingRow = idx
+					s.pendingCol = 1
+					prompt := chrome.NewNamePromptPopup("Value: ", rows[idx].Value)
+					prompt.SetSize(s.width, s.height)
+					s.pm.Register(requestNamePopup, prompt)
+					s.pm.Open(requestNamePopup)
 				}
 			}
-			field := s.requestChrome.KVField()
-			rows := s.currentKVRows()
-			idx := s.requestChrome.KVSelected(field)
-			if field != "" && idx >= 0 && idx < len(rows) {
-				s.pendingKV = field
-				s.pendingRow = idx
-				s.pendingCol = 1
-				prompt := chrome.NewNamePromptPopup("Value: ", rows[idx].Value)
-				prompt.SetSize(s.width, s.height)
-				s.pm.Register(requestNamePopup, prompt)
-				s.pm.Open(requestNamePopup)
-			}
+		}
+		return s, nil
+	case key.Matches(keyMsg, kb.ExportCurl):
+		if s.focus.RequestFocused() && s.mode == modeNormal && s.node.ID != 0 {
+			s.pm.Register(requestCurlExportPopup, chrome.NewCurlExportPopup(curl.Format(s.effectiveRequest()), s.width, s.height, nil))
+			s.pm.Open(requestCurlExportPopup)
 		}
 		return s, nil
 	case key.Matches(keyMsg, kb.Execute):

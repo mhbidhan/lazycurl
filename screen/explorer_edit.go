@@ -60,7 +60,7 @@ func (s *ExplorerScreen) updateName(msg tea.Msg) tea.Cmd {
 
 	if s.pendingID != 0 {
 		id := s.pendingID
-		err := store.RenameNode(s.db, id, name)
+		err := s.store.RenameNode(id, name)
 		s.clearPending()
 		s.state = stateTree
 		err = errors.Join(err, s.reload())
@@ -79,7 +79,7 @@ func (s *ExplorerScreen) updateName(msg tea.Msg) tea.Cmd {
 	parentID, afterID := s.pendingParent, s.pendingAfter
 	s.clearPending()
 	s.state = stateTree
-	node, err := store.CreateNode(s.db, s.collection.ID, parentID, afterID, name, typ)
+	node, err := s.store.CreateNode(s.collection.ID, parentID, afterID, name, typ)
 	err = errors.Join(err, s.reload())
 	if err == nil {
 		s.tree.revealID(node.ID)
@@ -147,7 +147,7 @@ func (s *ExplorerScreen) updateDelete(msg tea.Msg) tea.Cmd {
 
 	var err error
 	if ev.Confirmed && s.pendingID != 0 {
-		err = store.DeleteNode(s.db, s.pendingID)
+		err = s.store.DeleteNode(s.pendingID)
 	}
 	s.clearPending()
 	err = errors.Join(err, s.reload())
@@ -199,9 +199,9 @@ func (s *ExplorerScreen) pasteMarked() tea.Cmd {
 	var copied store.Node
 	var err error
 	if mode == markCopy {
-		copied, err = store.CopyNode(s.db, id, parentID, afterID)
+		copied, err = s.store.CopyNode(id, parentID, afterID)
 	} else {
-		err = store.MoveNode(s.db, id, parentID, afterID)
+		err = s.store.MoveNode(id, parentID, afterID)
 	}
 	if err == nil {
 		s.marked = 0
@@ -223,7 +223,7 @@ func (s *ExplorerScreen) reorder(delta int) tea.Cmd {
 	if id == 0 {
 		return nil
 	}
-	err := store.ReorderNode(s.db, id, delta)
+	err := s.store.ReorderNode(id, delta)
 	err = errors.Join(err, s.reload())
 	s.tree.revealID(id)
 	return s.report(err)

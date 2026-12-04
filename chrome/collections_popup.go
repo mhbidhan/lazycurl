@@ -9,7 +9,6 @@ import (
 	"github.com/mhbidhan/lazycurl/store"
 	"github.com/mhbidhan/lazycurl/theme"
 	"github.com/mhbidhan/lazycurl/ui"
-	"gorm.io/gorm"
 )
 
 // state is which part of the popup has the keyboard. Every state but stateList
@@ -45,7 +44,7 @@ const footerRows = 2
 // collections_search.go, collections_create.go, collections_delete.go and
 // collections_rename.go.
 type CollectionsPopup struct {
-	db      *gorm.DB
+	store   store.Store
 	keybind *keybind.CollectionKeys
 	pm      *PopupManager
 
@@ -70,14 +69,14 @@ type CollectionsPopup struct {
 }
 
 // NewCollectionsPopup builds the browser and loads its first page of rows.
-func NewCollectionsPopup(db *gorm.DB, w, h int) *CollectionsPopup {
+func NewCollectionsPopup(store store.Store, w, h int) *CollectionsPopup {
 	pm := NewPopupManager()
 	namePromptPopup := NewNamePromptPopup("New collection: ", "")
 	namePromptPopup.SetSize(w, h)
 	pm.Register(newCollectionPopup, namePromptPopup)
 
 	c := &CollectionsPopup{
-		db:      db,
+		store:   store,
 		keybind: keybind.NewCollectionKeys(),
 		pm:      pm,
 
@@ -94,7 +93,7 @@ func NewCollectionsPopup(db *gorm.DB, w, h int) *CollectionsPopup {
 // reload re-reads the rows from the store and redraws. Every flow that changes
 // the data ends here. Load failures are returned so the caller can show them.
 func (c *CollectionsPopup) reload() error {
-	rows, err := store.GetCollections(c.db)
+	rows, err := c.store.GetCollections()
 	c.list.setRows(rows)
 	c.list.syncView()
 	return err

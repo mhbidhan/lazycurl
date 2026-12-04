@@ -39,3 +39,6 @@ type EditorFinishedMsg struct {
 	Path  string
 	Err   error
 }
+
+// QuickRequestMsg asks Root to create and open an in-memory request.
+type QuickRequestMsg struct{}

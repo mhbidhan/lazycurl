@@ -6,8 +6,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/mhbidhan/lazycurl/chrome"
 	"github.com/mhbidhan/lazycurl/keybind"
+	"github.com/mhbidhan/lazycurl/store"
 	"github.com/mhbidhan/lazycurl/ui"
-	"gorm.io/gorm"
 )
 
 // HomeScreen renders the landing view and owns the top-level popups.
@@ -29,12 +29,12 @@ const (
 )
 
 // NewHomeScreen builds the home screen and registers its popups.
-func NewHomeScreen(db *gorm.DB, w, h int) *HomeScreen {
+func NewHomeScreen(store store.Store, w, h int) *HomeScreen {
 	kb := keybind.NewHomeKeys()
 	pm := chrome.NewPopupManager()
 
 	pm.Register(chrome.PopupHelp, chrome.NewHelpPopup(kb.GetKeybinds(), 30, 8))
-	pm.Register(chrome.PopupCollections, chrome.NewCollectionsPopup(db, 30, 8))
+	pm.Register(chrome.PopupCollections, chrome.NewCollectionsPopup(store, 30, 8))
 
 	s := &HomeScreen{
 		keybind: kb,
@@ -88,6 +88,8 @@ func (s *HomeScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(keyMsg, s.keybind.Collections):
 			s.pm.Open(chrome.PopupCollections)
 			return s, nil
+		case key.Matches(keyMsg, s.keybind.QuickRequest):
+			return s, func() tea.Msg { return QuickRequestMsg{} }
 		case key.Matches(keyMsg, s.keybind.Quit):
 			return s, tea.Quit
 		}
@@ -126,3 +128,6 @@ func overlay(w, h int, content string) string {
 		Height(h).
 		Render(cropped)
 }
+
+// AllowsGlobalKeys reports whether a root-level key may open.
+func (s *HomeScreen) AllowsGlobalKeys() bool { return !s.pm.IsOpen() }
