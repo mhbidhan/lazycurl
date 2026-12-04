@@ -97,7 +97,7 @@ func (s *ExplorerScreen) addChild() {
 		id := row.Node.ID
 		s.pendingParent = &id
 	}
-	s.openNamePrompt("New node name: ", "")
+	s.openNamePrompt("New node name: \n", "")
 }
 
 // addSibling creates a directory after the selected node. With no selection it
@@ -112,7 +112,7 @@ func (s *ExplorerScreen) addSibling() {
 		}
 		s.pendingAfter = row.Node.ID
 	}
-	s.openNamePrompt("New node name: ", "")
+	s.openNamePrompt("New node name: \n", "")
 }
 
 func (s *ExplorerScreen) askRename() {

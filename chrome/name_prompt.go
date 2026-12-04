@@ -1,6 +1,8 @@
 package chrome
 
 import (
+	"strings"
+
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -90,13 +92,21 @@ func (np *NamePromptPopup) SetSize(w, h int) {
 // letting the line run past the frame: a bare field still shows what is being
 // edited, whereas an overlong line gets cropped and takes the border with it.
 func (np *NamePromptPopup) fitInput(w int) {
+	np.input.Prompt = np.prompt
+
+	// A prompt ending in a newline puts the field on its own line, so its
+	// label must not consume width on that field line.
+	if strings.Contains(np.prompt, "\n") {
+		np.input.Width = max(w-1, 1)
+		return
+	}
+
 	if lipgloss.Width(np.prompt)+2 > w {
 		np.input.Prompt = ""
 		np.input.Width = max(w-1, 1)
 		return
 	}
 
-	np.input.Prompt = np.prompt
 	np.input.Width = fieldWidth(w, np.prompt)
 }
 
