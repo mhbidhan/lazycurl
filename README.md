@@ -17,10 +17,10 @@ navigation. The product goal, coding guidelines and guardrails are in
   contain other nodes; requests are leaves.
 - Quick requests: press `n` on home to create a session-only GET request in the
   in-memory `tmp` collection.
-- Curl: press `I` to import a curl command into a new temp request, or `C` in a
+- Curl: press `I` to import a curl command into a new temp request, or `X` in a
   request panel to export an editable request as one copyable curl line.
-- Headers and params can be edited as JSON in `$EDITOR`; params/headers views are
-  read-only.
+- Headers and params can be edited as JSON in `$EDITOR`; params/headers views
+  are read-only.
 
 Request editing, sending HTTP calls, and viewing responses live in the request
 panel. Method, URL, request, and response are separate chromes; request fields
@@ -32,7 +32,7 @@ can be edited and saved, and requests can be executed against HTTP endpoints.
 | ------------------------ | -------------------------------------------------------------- |
 | `?`                      | keybinds popup                                                 |
 | `n`                      | quick request in session-only `tmp`                            |
-| `I`                      | import curl into a temp request                               |
+| `I`                      | import curl into a temp request                                |
 | `c`                      | collections popup                                              |
 | `q` / `ctrl+c`           | quit (home screen only)                                        |
 | `j` / `down`, `k` / `up` | move the collection cursor                                     |
@@ -79,38 +79,39 @@ without re-marking.
 ## Request panel
 
 Opening a request with `enter` opens a split view: the collection explorer keeps
-20% of the width (minimum 20 columns) with a border highlighted when focused, and
-the request panel takes the remaining width. Method and URL share the top row;
-request and response fill the remaining height. Request and response render side
-by side at `width >= 82` at 50/50, otherwise they stack; in stacked mode the
-focused request or response section takes 80% of the available height and returns
-to 50/50 when unfocused. Very narrow top rows stack method above URL. Raw request
-bodies open in `$EDITOR`; params, headers, and form bodies use structured
-key/value tables.
+20% of the width (minimum 20 columns) with a border highlighted when focused,
+and the request panel takes the remaining width. Method and URL share the top
+row; request and response fill the remaining height. Request and response render
+side by side at `width >= 82` at 50/50, otherwise they stack; in stacked mode
+the focused request or response section takes 80% of the available height and
+returns to 50/50 when unfocused. Very narrow top rows stack method above URL.
+Raw request bodies open in `$EDITOR`; params, headers, and form bodies use
+structured key/value tables.
 
-| Key                            | Action                                          |
-| ------------------------------ | ----------------------------------------------- |
-| `tab` / `j`                    | next section when inactive                      |
-| `shift+tab` / `k`              | previous section when inactive                  |
-| `h` / `l`                      | focus left / right section in request panel     |
-| `ctrl+h`                       | focus explorer pane                             |
-| `ctrl+l`                       | focus request panel                             |
-| `enter`                        | activate section; press again to edit the body  |
-| `esc`                          | deactivate section (or clear request)           |
-| `q`                            | back to home from any active request section    |
-| `e`                            | edit body / headers / params JSON in `$EDITOR`  |
-| `C`                            | export active request as curl                   |
-| `ctrl+c`                       | cancel in-flight request; stay in request view |
-| `j` / `k`                      | scroll the active section or move table rows    |
-| `g` / `G`                      | jump to top/bottom of the active section        |
-| `ctrl+m`                       | focus method; `enter` opens method picker       |
-| `I`                            | import curl into a temp request                 |
-| `4`                            | focus response                                  |
-| `1` / `2` / `3`                | body / params / headers tab                     |
-| `[` / `]`                      | previous / next tab                             |
-| `y`                            | yank focused URL, body, or response             |
-| `ctrl+enter`                   | execute the focused request                     |
-| `?`                            | keybinds popup                                  |
+| Key               | Action                                         |
+| ----------------- | ---------------------------------------------- |
+| `tab` / `j`       | next section when inactive                     |
+| `shift+tab` / `k` | previous section when inactive                 |
+| `h` / `l`         | focus left / right section in request panel    |
+| `ctrl+h`          | focus explorer pane                            |
+| `ctrl+l`          | focus request panel                            |
+| `enter`           | activate section; press again to edit the body |
+| `esc`             | deactivate section (or clear request)          |
+| `q`               | back to home from any active request section   |
+| `e`               | edit body / headers / params JSON in `$EDITOR` |
+| `C`               | collections popup                              |
+| `X`               | export active request as curl                  |
+| `ctrl+c`          | cancel in-flight request; stay in request view |
+| `j` / `k`         | scroll the active section or move table rows   |
+| `g` / `G`         | jump to top/bottom of the active section       |
+| `ctrl+m`          | focus method; `enter` opens method picker      |
+| `I`               | import curl into a temp request                |
+| `4`               | focus response                                 |
+| `1` / `2` / `3`   | body / params / headers tab                    |
+| `[` / `]`         | previous / next tab                            |
+| `y`               | yank focused URL, body, or response            |
+| `ctrl+enter`      | execute the focused request                    |
+| `?`               | keybinds popup                                 |
 
 ## Develop
 
