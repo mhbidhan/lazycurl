@@ -10,4 +10,6 @@ const (
 	Heading = "9"
 	// Error is the status line that reports a failed store operation.
 	Error = "196"
+	// Muted is subdued text used for secondary status.
+	Muted = "245"
 )

@@ -89,6 +89,17 @@ func (r *Root) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
+	if m, ok := msg.(chrome.ActiveEnvironmentChangedMsg); ok {
+		if r.request != nil && r.request.collection.ID == m.Collection.ID {
+			r.request.collection = m.Collection
+			r.request.SetEnvironment(m.Environment)
+		}
+		if r.explorer != nil && r.explorer.collection.ID == m.Collection.ID {
+			r.explorer.collection = m.Collection
+			r.explorer.SetEnvironment(m.Environment)
+		}
+	}
+
 	switch m := msg.(type) {
 	case chrome.OpenCollectionMsg:
 		// The popup is about to be replaced, but closing it keeps the home

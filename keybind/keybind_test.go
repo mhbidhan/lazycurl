@@ -132,8 +132,8 @@ func TestExplorerKeys(t *testing.T) {
 			t.Errorf("short help %q missing %q", help, want)
 		}
 	}
-	if got := len(k.GetKeybinds()); got != 20 {
-		t.Fatalf("keybinds = %d, want 20", got)
+	if got := len(k.GetKeybinds()); got != 21 {
+		t.Fatalf("keybinds = %d, want 21", got)
 	}
 }
 

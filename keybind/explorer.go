@@ -9,27 +9,28 @@ import (
 type ExplorerKeys struct {
 	helpModel help.Model
 
-	CursorDown key.Binding
-	CursorUp   key.Binding
-	Collapse   key.Binding
-	Expand     key.Binding
-	Toggle     key.Binding
-	Top        key.Binding
-	Bottom     key.Binding
-	Search     key.Binding
-	Submit     key.Binding
-	Cancel     key.Binding
-	AddChild   key.Binding
-	AddSibling key.Binding
-	Delete     key.Binding
-	Rename     key.Binding
-	Cut        key.Binding
-	Copy       key.Binding
-	Paste      key.Binding
-	MoveDown   key.Binding
-	MoveUp     key.Binding
-	Help       key.Binding
-	Back       key.Binding
+	CursorDown   key.Binding
+	CursorUp     key.Binding
+	Collapse     key.Binding
+	Expand       key.Binding
+	Toggle       key.Binding
+	Top          key.Binding
+	Bottom       key.Binding
+	Search       key.Binding
+	Submit       key.Binding
+	Cancel       key.Binding
+	AddChild     key.Binding
+	AddSibling   key.Binding
+	Delete       key.Binding
+	Rename       key.Binding
+	Cut          key.Binding
+	Copy         key.Binding
+	Paste        key.Binding
+	Environments key.Binding
+	MoveDown     key.Binding
+	MoveUp       key.Binding
+	Help         key.Binding
+	Back         key.Binding
 }
 
 // NewExplorerKeys builds the explorer bindings with their help labels.
@@ -105,6 +106,10 @@ func NewExplorerKeys() *ExplorerKeys {
 			key.WithKeys("p"),
 			key.WithHelp("p", "paste marked"),
 		),
+		Environments: key.NewBinding(
+			key.WithKeys("e"),
+			key.WithHelp("e", "environments"),
+		),
 		MoveDown: key.NewBinding(
 			key.WithKeys("J"),
 			key.WithHelp("J", "move down"),
@@ -127,7 +132,7 @@ func NewExplorerKeys() *ExplorerKeys {
 // ShortHelp renders the hint line on the explorer screen.
 func (k *ExplorerKeys) ShortHelp() string {
 	return k.helpModel.ShortHelpView([]key.Binding{
-		k.CursorDown, k.CursorUp, k.Toggle, k.AddChild, k.Cut, k.Copy, k.Paste, k.Help, k.Back, GlobalImport,
+		k.CursorDown, k.CursorUp, k.Toggle, k.AddChild, k.Cut, k.Copy, k.Paste, k.Environments, k.Help, k.Back, GlobalImport,
 	})
 }
 
@@ -149,6 +154,7 @@ func (k *ExplorerKeys) GetKeybinds() []KeyInfo {
 		{Key: "x", Help: "mark node to move"},
 		{Key: "c", Help: "mark node to copy"},
 		{Key: "p", Help: "paste marked node (move or copy)"},
+		{Key: "e", Help: "environments"},
 		{Key: "J", Help: "move node down"},
 		{Key: "K", Help: "move node up"},
 		{Key: "?", Help: "keybinds"},

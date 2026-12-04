@@ -24,10 +24,11 @@ const (
 // RequestScreen hosts the explorer pane and request panel side by side. It owns
 // coordination and state; the four chromes own their own layout and rendering.
 type RequestScreen struct {
-	store      store.Store
-	collection store.Collection
-	node       store.Node
-	request    store.Request
+	store       store.Store
+	collection  store.Collection
+	environment *store.Environment
+	node        store.Node
+	request     store.Request
 
 	width  int
 	height int
@@ -94,6 +95,7 @@ func NewRequestScreen(storeImpl store.Store, coll store.Collection, node store.N
 	s := &RequestScreen{
 		store:          storeImpl,
 		collection:     coll,
+		environment:    coll.ActiveEnvironment,
 		node:           node,
 		request:        req,
 		explorer:       explorer,
@@ -134,10 +136,12 @@ func (s *RequestScreen) SetSize(w, h int) {
 // OpenRequest populates the request panel with a selected request.
 func (s *RequestScreen) OpenRequest(msg chrome.OpenRequestMsg) {
 	s.collection = msg.Collection
+	s.environment = msg.Collection.ActiveEnvironment
 	s.node = msg.Node
 	s.request = msg.Request
 
 	s.explorer.collection = msg.Collection
+	s.explorer.SetEnvironment(msg.Collection.ActiveEnvironment)
 	_ = s.explorer.reload()
 	s.explorer.FocusNode(msg.Node.ID)
 
@@ -155,6 +159,18 @@ func (s *RequestScreen) OpenRequest(msg chrome.OpenRequestMsg) {
 	s.err = nil
 	s.running = false
 	s.syncChromes()
+}
+
+// SetEnvironment updates the active environment for request interpolation.
+func (s *RequestScreen) SetEnvironment(env *store.Environment) {
+	s.environment = env
+	s.collection.ActiveEnvironment = env
+	s.collection.ActiveEnvironmentID = nil
+	if env != nil {
+		id := env.ID
+		s.collection.ActiveEnvironmentID = &id
+	}
+	s.explorer.SetEnvironment(env)
 }
 
 // deactivate clears scroll mode and refreshes the chrome views immediately.

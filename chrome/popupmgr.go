@@ -96,6 +96,12 @@ func (pm *PopupManager) Active() (PopupID, tea.Model) {
 	return "", nil
 }
 
+// Model returns the popup registered under id.
+func (pm *PopupManager) Model(id PopupID) (tea.Model, bool) {
+	m, ok := pm.popups[id]
+	return m, ok
+}
+
 // IsOpen reports whether any popup currently owns the keyboard.
 func (pm *PopupManager) IsOpen() bool {
 	return pm.active != ""

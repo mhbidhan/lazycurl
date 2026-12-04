@@ -24,3 +24,9 @@ type MethodSelectedMsg struct {
 
 // CurlImportedMsg carries a parsed curl request to Root for temp creation.
 type CurlImportedMsg struct{ Request store.Request }
+
+// ActiveEnvironmentChangedMsg reports a collection environment selection change.
+type ActiveEnvironmentChangedMsg struct {
+	Collection  store.Collection
+	Environment *store.Environment
+}

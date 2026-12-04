@@ -58,6 +58,7 @@ can be edited and saved, and requests can be executed against HTTP endpoints.
 | `x` / `c`                   | mark the selected node to move / copy it         |
 | `p`                         | paste the marked node into or after the target   |
 | `J` / `K`                   | move the node down / up among its siblings       |
+| `e`                         | environments for the collection                  |
 | `?`                         | keybinds popup                                   |
 | `esc` / `q`                 | return to the home screen                        |
 
@@ -75,6 +76,29 @@ original stays untouched. The explorer expands a collapsed target directory so
 the result stays visible. Cycles and moves into requests are rejected and shown
 on the status line; a rejected paste keeps the mark so the target can be changed
 without re-marking.
+
+### Environments and variables
+
+Each collection can have named environments. The active environment is shown on
+the explorer footer as `env: <name>` (or `env: none`) and is remembered for that
+collection.
+
+Press `e` in the explorer to open the environment popup:
+
+| Key     | Action                                  |
+| ------- | --------------------------------------- |
+| `j`/`k` | move                                    |
+| `enter` | select environment or clear with `(none)` |
+| `a`     | create environment                      |
+| `r`     | rename environment                      |
+| `d`     | delete environment                      |
+| `e`     | edit variables in `$EDITOR` as JSON     |
+| `esc`   | close                                   |
+
+Variables use `{{name}}` placeholders in URL, headers, params, and bodies.
+Values are resolved once at execution time; undefined variables block the
+request with an error. Raw placeholders stay visible in the UI and are saved and
+exported unchanged.
 
 ## Request panel
 

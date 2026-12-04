@@ -1,6 +1,8 @@
 package screen
 
 import (
+	"strings"
+
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -18,14 +20,16 @@ const (
 	explorerHeaderRows = 2
 	explorerSearchRows = 2
 	explorerFooterRows = 2
+	explorerEnvRows    = 1
 )
 
 // Popup IDs owned by the explorer. Popup managers are per screen, so these do
 // not collide with the collections popup's internal IDs.
 const (
-	explorerHelpPopup   chrome.PopupID = "explorer_help"
-	explorerNamePopup   chrome.PopupID = "explorer_name"
-	explorerDeletePopup chrome.PopupID = "explorer_delete"
+	explorerHelpPopup        chrome.PopupID = "explorer_help"
+	explorerNamePopup        chrome.PopupID = "explorer_name"
+	explorerDeletePopup      chrome.PopupID = "explorer_delete"
+	explorerEnvironmentPopup chrome.PopupID = "explorer_environment"
 )
 
 type explorerState int
@@ -51,10 +55,11 @@ type BackToHomeMsg struct{}
 
 // ExplorerScreen is a full-screen tree browser for one collection.
 type ExplorerScreen struct {
-	store      store.Store
-	collection store.Collection
-	width      int
-	height     int
+	store       store.Store
+	collection  store.Collection
+	environment *store.Environment
+	width       int
+	height      int
 
 	keybind *keybind.ExplorerKeys
 	tree    *explorerTree
@@ -98,6 +103,8 @@ func NewExplorerScreen(store store.Store, coll store.Collection, w, h int) *Expl
 
 	s.pm.Register(explorerHelpPopup, chrome.NewHelpPopup(keys.GetKeybinds(), 30, 12))
 	s.pm.Register(explorerNamePopup, chrome.NewNamePromptPopup("Name: ", ""))
+	s.pm.Register(explorerEnvironmentPopup, chrome.NewEnvironmentPopup(store, coll, 40, 12))
+	s.environment = coll.ActiveEnvironment
 
 	s.SetSize(w, h)
 	s.reload()
@@ -108,7 +115,7 @@ func NewExplorerScreen(store store.Store, coll store.Collection, w, h int) *Expl
 // title, the filter, the help line and the status line.
 func (s *ExplorerScreen) SetSize(w, h int) {
 	s.width, s.height = max(w, 1), max(h, 1)
-	treeH := max(s.height-explorerHeaderRows-explorerSearchRows-explorerFooterRows, 1)
+	treeH := max(s.height-explorerHeaderRows-explorerSearchRows-explorerEnvRows-explorerFooterRows, 1)
 	s.tree.SetSize(s.width, treeH)
 	s.input.Width = max(s.width-len(explorerSearchPrompt)-1, 1)
 
@@ -124,6 +131,44 @@ func (s *ExplorerScreen) FocusNode(id uint) {
 // SetShowHelp controls whether the explorer renders its own help line.
 func (s *ExplorerScreen) SetShowHelp(show bool) {
 	s.showHelp = show
+}
+
+// SetEnvironment updates the active environment shown in the explorer footer.
+func (s *ExplorerScreen) SetEnvironment(env *store.Environment) {
+	s.environment = env
+	s.collection.ActiveEnvironmentID = nil
+	s.collection.ActiveEnvironment = env
+	if env != nil {
+		id := env.ID
+		s.collection.ActiveEnvironmentID = &id
+	}
+	if p, ok := s.pm.Model(explorerEnvironmentPopup); ok {
+		if ep, ok := p.(*chrome.EnvironmentPopup); ok {
+			ep.SetCollection(s.collection)
+		}
+	}
+}
+
+func (s *ExplorerScreen) environmentView() string {
+	name := "none"
+	if s.environment != nil && strings.TrimSpace(s.environment.Name) != "" {
+		name = s.environment.Name
+	}
+	label := "env: " + name
+	maxW := max(s.width-2, 1)
+	if lipgloss.Width(label) > maxW {
+		runes := []rune(label)
+		if maxW > 1 {
+			label = string(runes[:maxW-1]) + "…"
+		} else {
+			label = string(runes[:maxW])
+		}
+	}
+	return lipgloss.NewStyle().
+		MaxWidth(s.width).
+		Width(s.width).
+		Foreground(lipgloss.Color(theme.Muted)).
+		Render(label)
 }
 
 // reload re-reads the collection's nodes and redraws the tree. Every edit ends
@@ -146,8 +191,18 @@ func (s *ExplorerScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Errors arrive after the flow that caused them has returned to the tree,
 	// so they are handled before any state or popup dispatch.
 	if ev, ok := msg.(chrome.OperationError); ok {
+		if s.pm.IsOpen() {
+			return s, s.pm.Update(msg)
+		}
 		s.err = ev.Err
 		s.message = ""
+		return s, nil
+	}
+	if ev, ok := msg.(chrome.ActiveEnvironmentChangedMsg); ok {
+		if ev.Collection.ID == s.collection.ID {
+			s.collection = ev.Collection
+			s.SetEnvironment(ev.Environment)
+		}
 		return s, nil
 	}
 	if _, ok := msg.(chrome.DismissPopup); ok {
@@ -243,6 +298,14 @@ func (s *ExplorerScreen) updateTreeKeys(msg tea.KeyMsg) tea.Cmd {
 		return s.reorder(1)
 	case key.Matches(msg, kb.MoveUp):
 		return s.reorder(-1)
+	case key.Matches(msg, kb.Environments):
+		if p, ok := s.pm.Model(explorerEnvironmentPopup); ok {
+			if ep, ok := p.(*chrome.EnvironmentPopup); ok {
+				ep.SetCollection(s.collection)
+			}
+		}
+		s.pm.Open(explorerEnvironmentPopup)
+		return nil
 	case key.Matches(msg, kb.Back):
 		return func() tea.Msg { return BackToHomeMsg{} }
 	}
@@ -277,7 +340,7 @@ func (s *ExplorerScreen) View() string {
 		return overlay(s.width, s.height, m.View())
 	}
 
-	parts := []string{s.tree.view(), s.searchView()}
+	parts := []string{s.tree.view(), s.searchView(), s.environmentView()}
 	if s.showHelp {
 		parts = append(parts, s.keybind.ShortHelp())
 	}

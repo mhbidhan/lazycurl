@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -15,14 +16,91 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/mhbidhan/lazycurl/store"
+	"github.com/mhbidhan/lazycurl/variable"
 )
 
 func (s *RequestScreen) buildRequest() (*http.Request, error) {
+	resolver, err := variable.NewResolver(s.environment)
+	if err != nil {
+		return nil, err
+	}
+	var missing []string
+	seenMissing := map[string]struct{}{}
+	resolve := func(text string) string {
+		out, miss := resolver.Resolve(text)
+		for _, name := range miss {
+			if _, ok := seenMissing[name]; ok {
+				continue
+			}
+			seenMissing[name] = struct{}{}
+			missing = append(missing, name)
+		}
+		return out
+	}
+	resolveRows := func(field string) ([]store.KeyValueField, error) {
+		rows, err := store.ParseKeyValueFields(s.effective(field))
+		if err != nil {
+			return nil, err
+		}
+		resolved := make([]store.KeyValueField, 0, len(rows))
+		for _, row := range rows {
+			if !row.Enabled {
+				continue
+			}
+			row.Key = resolve(row.Key)
+			row.Value = resolve(row.Value)
+			if strings.TrimSpace(row.Key) == "" {
+				continue
+			}
+			resolved = append(resolved, row)
+		}
+		return resolved, nil
+	}
+
 	method := strings.ToUpper(strings.TrimSpace(s.effective("method")))
 	if method == "" {
 		return nil, errors.New("method is required")
 	}
-	rawURL := strings.TrimSpace(s.effective("url"))
+	rawURL := strings.TrimSpace(resolve(s.effective("url")))
+
+	headerRows, err := resolveRows("headers")
+	if err != nil {
+		return nil, errors.New("invalid headers")
+	}
+	queryRows, err := resolveRows("query")
+	if err != nil {
+		return nil, errors.New("invalid params")
+	}
+
+	bodyType := s.effective("bodyType")
+	if bodyType == "" {
+		bodyType = "none"
+	}
+	rawBody := ""
+	var urlEncodedRows []store.KeyValueField
+	var formDataRows []store.KeyValueField
+	binaryPath := ""
+	switch bodyType {
+	case "raw":
+		rawBody = resolve(s.effective("body"))
+	case "x-www-form-urlencoded":
+		urlEncodedRows, err = resolveRows("bodyURLEncoded")
+		if err != nil {
+			return nil, errors.New("invalid body")
+		}
+	case "binary":
+		binaryPath = strings.TrimSpace(resolve(s.effective("body")))
+	case "form-data":
+		formDataRows, err = resolveRows("bodyFormData")
+		if err != nil {
+			return nil, errors.New("invalid body")
+		}
+	}
+
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("undefined variables: %s", strings.Join(missing, ", "))
+	}
+
 	if rawURL == "" {
 		return nil, errors.New("url is required")
 	}
@@ -31,38 +109,20 @@ func (s *RequestScreen) buildRequest() (*http.Request, error) {
 		return nil, errors.New("invalid url")
 	}
 
-	// Apply query params.
 	q := parsed.Query()
-	headerRows, err := store.ParseKeyValueFields(s.effective("headers"))
-	if err != nil {
-		return nil, errors.New("invalid headers")
-	}
-	queryRows, err := store.ParseKeyValueFields(s.effective("query"))
-	if err != nil {
-		return nil, errors.New("invalid params")
-	}
 	for _, row := range queryRows {
-		if row.Enabled && strings.TrimSpace(row.Key) != "" {
-			q.Add(row.Key, row.Value)
-		}
+		q.Add(row.Key, row.Value)
 	}
 	parsed.RawQuery = q.Encode()
 
-	var body io.Reader
-	if b := s.effective("body"); b != "" {
-		body = bytes.NewBufferString(b)
-	}
-	req, err := http.NewRequest(method, parsed.String(), body)
+	req, err := http.NewRequest(method, parsed.String(), nil)
 	if err != nil {
 		return nil, err
 	}
 	for _, row := range headerRows {
-		if row.Enabled && strings.TrimSpace(row.Key) != "" {
-			req.Header.Add(row.Key, row.Value)
-		}
+		req.Header.Add(row.Key, row.Value)
 	}
 
-	// Detect user Content-Type case-insensitively.
 	hasContentType := false
 	for k := range req.Header {
 		if strings.EqualFold(k, "Content-Type") {
@@ -71,15 +131,14 @@ func (s *RequestScreen) buildRequest() (*http.Request, error) {
 		}
 	}
 
-	bodyType := s.effective("bodyType")
-	if bodyType == "" {
-		bodyType = "none"
-	}
 	switch bodyType {
 	case "none":
 		req.Body = nil
 		req.ContentLength = 0
 	case "raw":
+		if rawBody != "" {
+			req.Body = io.NopCloser(bytes.NewBufferString(rawBody))
+		}
 		rawType := s.effective("bodyRawType")
 		if rawType == "" {
 			rawType = "json"
@@ -96,22 +155,18 @@ func (s *RequestScreen) buildRequest() (*http.Request, error) {
 		}
 	case "x-www-form-urlencoded":
 		vals := url.Values{}
-		rows, _ := store.ParseKeyValueFields(s.effective("bodyURLEncoded"))
-		for _, row := range rows {
-			if row.Enabled && strings.TrimSpace(row.Key) != "" {
-				vals.Add(row.Key, row.Value)
-			}
+		for _, row := range urlEncodedRows {
+			vals.Add(row.Key, row.Value)
 		}
 		req.Body = io.NopCloser(strings.NewReader(vals.Encode()))
 		if !hasContentType {
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		}
 	case "binary":
-		path := strings.TrimSpace(s.effective("body"))
-		if path == "" {
+		if binaryPath == "" {
 			return nil, errors.New("binary path is required")
 		}
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(binaryPath)
 		if err != nil {
 			return nil, err
 		}
@@ -122,11 +177,7 @@ func (s *RequestScreen) buildRequest() (*http.Request, error) {
 	case "form-data":
 		var buf bytes.Buffer
 		writer := multipart.NewWriter(&buf)
-		rows, _ := store.ParseKeyValueFields(s.effective("bodyFormData"))
-		for _, row := range rows {
-			if !row.Enabled || strings.TrimSpace(row.Key) == "" {
-				continue
-			}
+		for _, row := range formDataRows {
 			if row.Type == "file" {
 				f, err := os.Open(row.Value)
 				if err != nil {
@@ -149,7 +200,6 @@ func (s *RequestScreen) buildRequest() (*http.Request, error) {
 			req.Header.Set("Content-Type", writer.FormDataContentType())
 		}
 	}
-	_ = body
 	return req, nil
 }
 

@@ -20,6 +20,12 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	if ev, ok := msg.(chrome.OperationError); ok {
+		if s.focus.ExplorerFocused() && s.explorer.pm.IsOpen() {
+			return s, s.updateEmbeddedExplorer(msg)
+		}
+		if s.pm.IsOpen() {
+			return s, s.pm.Update(msg)
+		}
 		s.err = ev.Err
 		s.syncChromes()
 		return s, nil
@@ -179,6 +185,23 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.message = "Request completed"
 		}
 		s.syncChromes()
+		return s, nil
+	}
+
+	if ev, ok := msg.(chrome.ActiveEnvironmentChangedMsg); ok {
+		if s.collection.ID == ev.Collection.ID {
+			s.collection = ev.Collection
+			s.SetEnvironment(ev.Environment)
+		}
+		if s.focus.ExplorerFocused() && s.explorer.pm.IsOpen() {
+			model, cmd := s.explorer.Update(msg)
+			s.explorer = model.(*ExplorerScreen)
+			return s, wrapCmd(cmd, s.convertBack)
+		}
+		if s.explorer.collection.ID == ev.Collection.ID {
+			s.explorer.collection = ev.Collection
+			s.explorer.SetEnvironment(ev.Environment)
+		}
 		return s, nil
 	}
 
@@ -518,6 +541,9 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return s, nil
 	case keyMsg.String() == "e":
+		if s.focus.ExplorerFocused() {
+			return s, s.updateEmbeddedExplorer(msg)
+		}
 		if !s.focus.RequestFocused() {
 			return s, nil
 		}
