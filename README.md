@@ -15,6 +15,12 @@ navigation. The product goal, coding guidelines and guardrails are in
   full-screen tree browser. Navigate with vim motions, filter with `/`, create,
   rename, delete, mark to move or copy, paste and reorder nodes. Directories may
   contain other nodes; requests are leaves.
+- Quick requests: press `n` on home to create a session-only GET request in the
+  in-memory `tmp` collection.
+- Curl: press `I` to import a curl command into a new temp request, or `C` in a
+  request panel to export an editable request as one copyable curl line.
+- Headers and params can be edited as JSON in `$EDITOR`; params/headers views are
+  read-only.
 
 Request editing, sending HTTP calls, and viewing responses live in the request
 panel. Method, URL, request, and response are separate chromes; request fields
@@ -25,6 +31,8 @@ can be edited and saved, and requests can be executed against HTTP endpoints.
 | Key                      | Action                                                         |
 | ------------------------ | -------------------------------------------------------------- |
 | `?`                      | keybinds popup                                                 |
+| `n`                      | quick request in session-only `tmp`                            |
+| `I`                      | import curl into a temp request                               |
 | `c`                      | collections popup                                              |
 | `q` / `ctrl+c`           | quit (home screen only)                                        |
 | `j` / `down`, `k` / `up` | move the collection cursor                                     |
@@ -90,10 +98,13 @@ key/value tables.
 | `enter`                        | activate section; press again to edit the body  |
 | `esc`                          | deactivate section (or clear request)           |
 | `q`                            | back to home from any active request section    |
+| `e`                            | edit body / headers / params JSON in `$EDITOR`  |
+| `C`                            | export active request as curl                   |
 | `ctrl+c`                       | cancel in-flight request; stay in request view |
 | `j` / `k`                      | scroll the active section or move table rows    |
 | `g` / `G`                      | jump to top/bottom of the active section        |
 | `ctrl+m`                       | focus method; `enter` opens method picker       |
+| `I`                            | import curl into a temp request                 |
 | `4`                            | focus response                                  |
 | `1` / `2` / `3`                | body / params / headers tab                     |
 | `[` / `]`                      | previous / next tab                             |
