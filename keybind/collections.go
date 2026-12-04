@@ -36,8 +36,8 @@ func NewCollectionKeys() *CollectionKeys {
 			key.WithHelp("esc/ctrl+c", "cancel"),
 		),
 		New: key.NewBinding(
-			key.WithKeys("n"),
-			key.WithHelp("n", "new collection"),
+			key.WithKeys("a"),
+			key.WithHelp("a", "new collection"),
 		),
 		Search: key.NewBinding(
 			key.WithKeys("/"),
@@ -73,7 +73,7 @@ func (k *CollectionKeys) GetKeybinds() []KeyInfo {
 		{Key: "j/down", Help: "cursor down"},
 		{Key: "k/up", Help: "cursor up"},
 		{Key: "esc/ctrl+c", Help: "cancel"},
-		{Key: "n", Help: "new collection"},
+		{Key: "a", Help: "new collection"},
 		{Key: "/", Help: "search collection"},
 		{Key: "ctrl+d", Help: "delete collection"},
 		{Key: "ctrl+e", Help: "rename collection"},

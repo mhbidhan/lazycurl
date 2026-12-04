@@ -37,7 +37,7 @@ can be edited and saved, and requests can be executed against HTTP endpoints.
 | `q` / `ctrl+c`           | quit (home screen only)                                        |
 | `j` / `down`, `k` / `up` | move the collection cursor                                     |
 | `/`                      | filter collections (`enter` keeps the filter, `esc` clears it) |
-| `n`                      | new collection                                                 |
+| `a`                      | new collection (in collections popup)                          |
 | `ctrl+d`                 | delete selected collection                                     |
 | `ctrl+e`                 | rename selected collection                                     |
 | `esc` / `ctrl+c`         | close the active popup or prompt                               |
