@@ -1150,3 +1150,13 @@ func TestCurlExportPopupOpensWithEffectiveRequest(t *testing.T) {
 		t.Fatalf("export view:\n%s", view)
 	}
 }
+
+func TestRequestCollectionsKeyOpensPopup(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.Update(keyMsg("c"))
+	id, popup := s.pm.Active()
+	if id != chrome.PopupCollections || popup == nil {
+		t.Fatalf("c did not open collections popup: id=%q popup=%T", id, popup)
+	}
+}

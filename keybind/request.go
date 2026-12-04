@@ -20,6 +20,7 @@ type RequestKeys struct {
 	Escape        key.Binding
 	Cancel        key.Binding
 	Quit          key.Binding
+	Collections   key.Binding
 
 	ResponseFocus key.Binding
 	Execute       key.Binding
@@ -55,6 +56,7 @@ func NewRequestKeys() *RequestKeys {
 		Escape:        key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "deactivate/back")),
 		Cancel:        key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "cancel in-flight request; stay in request")),
 		Quit:          key.NewBinding(key.WithKeys("q"), key.WithHelp("q", "back to home")),
+		Collections:   key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "collections")),
 
 		ResponseFocus: key.NewBinding(key.WithKeys("4"), key.WithHelp("4", "response")),
 		Execute:       key.NewBinding(key.WithKeys("ctrl+enter"), key.WithHelp("ctrl+enter", "execute request")),
@@ -73,7 +75,7 @@ func NewRequestKeys() *RequestKeys {
 }
 
 func (k *RequestKeys) ShortHelp() string {
-	return k.helpModel.ShortHelpView([]key.Binding{k.Enter, k.NextFocus, k.PrevFocus, k.FocusLeft, k.FocusRight, k.FocusExplorer, k.FocusRequest, k.ExportCurl, k.Help, k.Escape, k.Quit, k.Cancel, GlobalImport})
+	return k.helpModel.ShortHelpView([]key.Binding{k.Enter, k.NextFocus, k.PrevFocus, k.FocusLeft, k.FocusRight, k.FocusExplorer, k.FocusRequest, k.ExportCurl, k.Help, k.Escape, k.Quit, k.Collections, k.Cancel, GlobalImport})
 }
 
 func (k *RequestKeys) GetKeybinds() []KeyInfo {
@@ -101,6 +103,7 @@ func (k *RequestKeys) GetKeybinds() []KeyInfo {
 		{Key: "[", Help: "previous tab"},
 		{Key: "]", Help: "next tab"},
 		{Key: "g/G", Help: "active section top/bottom"},
+		{Key: "c", Help: "collections"},
 		{Key: "I", Help: "import curl"},
 	}
 }

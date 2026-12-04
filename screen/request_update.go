@@ -413,6 +413,11 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, nil
 	case key.Matches(keyMsg, kb.Quit):
 		return s, s.backHome()
+	case key.Matches(keyMsg, kb.Collections):
+		if s.mode == modeNormal {
+			s.pm.Open(chrome.PopupCollections)
+		}
+		return s, nil
 	case key.Matches(keyMsg, kb.Cancel):
 		s.cancelInFlight()
 		return s, nil

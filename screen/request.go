@@ -89,6 +89,7 @@ func NewRequestScreen(storeImpl store.Store, coll store.Collection, node store.N
 	pm.Register(requestBodyTypePopup, bodyTypePicker)
 	pm.Register(requestRawTypePopup, rawTypePicker)
 	pm.Register(requestNamePopup, namePrompt)
+	pm.Register(chrome.PopupCollections, chrome.NewCollectionsPopup(storeImpl, 30, 8))
 
 	s := &RequestScreen{
 		store:          storeImpl,
