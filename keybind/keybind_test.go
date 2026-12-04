@@ -35,13 +35,23 @@ func TestHomeKeys(t *testing.T) {
 
 func TestCollectionKeys(t *testing.T) {
 	k := NewCollectionKeys()
+	if !key.Matches(runeKey("a"), k.New) {
+		t.Fatal("a should create a collection")
+	}
+	if key.Matches(runeKey("n"), k.New) {
+		t.Fatal("n should not create a collection")
+	}
+	if !key.Matches(tea.KeyMsg{Type: tea.KeyCtrlC}, k.Escape) {
+		t.Fatal("ctrl+c should close a collections popup")
+	}
+
 	cases := []struct {
 		msg string
 		kb  key.Binding
 	}{
 		{"j", k.CursorDown},
 		{"k", k.CursorUp},
-		{"n", k.New},
+		{"a", k.New},
 		{"/", k.Search},
 		{"esc", k.Escape},
 	}

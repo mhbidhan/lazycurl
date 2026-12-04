@@ -15,7 +15,7 @@ func enterKey() tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyEnter} }
 
 func TestCreateFlow(t *testing.T) {
 	p := testPopup(t, 40, 12)
-	p.Update(keyMsg("n"))
+	p.Update(keyMsg("a"))
 	if p.state != stateCreate || !p.pm.IsOpen() {
 		t.Fatalf("create state = %d, popup open = %t", p.state, p.pm.IsOpen())
 	}
@@ -53,7 +53,7 @@ func TestFailedCreateShowsStatusLine(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	p.Update(keyMsg("n"))
+	p.Update(keyMsg("a"))
 	p.Update(keyMsg("work"))
 	_, cmd := p.Update(enterKey())
 	if cmd == nil {
@@ -330,5 +330,43 @@ func TestPopupIgnoresUnknownMessages(t *testing.T) {
 	p := testPopup(t, 40, 12)
 	if _, cmd := p.Update(struct{}{}); cmd != nil {
 		t.Fatalf("unknown message returned %T", cmd())
+	}
+}
+
+func TestCollectionsPopupCtrlCClosesPopup(t *testing.T) {
+	p := testPopup(t, 80, 24)
+	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if cmd == nil {
+		t.Fatal("ctrl+c returned no command")
+	}
+	if _, ok := cmd().(DismissPopup); !ok {
+		t.Fatalf("ctrl+c returned %T", cmd())
+	}
+}
+
+func TestCollectionsPopupResetToListWhenReopened(t *testing.T) {
+	p := testPopup(t, 80, 24)
+	p.Update(keyMsg("a"))
+	if p.state != stateCreate {
+		t.Fatalf("state=%d, want create", p.state)
+	}
+	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if cmd == nil {
+		t.Fatal("ctrl+c returned no close command")
+	}
+	if _, ok := cmd().(DismissPopup); !ok {
+		t.Fatalf("close returned %T", cmd())
+	}
+
+	// Emulate the owner closing, then reopening through PopupManager.Open.
+	p.OnOpen()
+	if p.state != stateList {
+		t.Fatalf("state=%d, want list", p.state)
+	}
+	if p.target != nil || p.pendingName != "" || p.pm.IsOpen() {
+		t.Fatalf("nested state not reset: target=%+v pending=%q nested=%v", p.target, p.pendingName, p.pm.IsOpen())
+	}
+	if p.input.Value() != "" {
+		t.Fatalf("search not reset: %q", p.input.Value())
 	}
 }

@@ -103,6 +103,28 @@ func (c *CollectionsPopup) Init() tea.Cmd {
 	return nil
 }
 
+// OnOpen resets the popup to the list view. Nested prompts/confirmations and
+// search are transient and must not reopen with a previous flow still active.
+func (c *CollectionsPopup) OnOpen() {
+	c.state = stateList
+	c.target = nil
+	c.pendingName = ""
+	c.err = nil
+
+	c.pm.Close(newCollectionPopup)
+	c.pm.Close(editCollectionPopup)
+	c.pm.Close(confirmPopup)
+
+	c.input.SetValue("")
+	c.input.Blur()
+	c.input.Prompt = searchPrompt
+	c.list.clearQuery()
+	c.list.refresh()
+	if err := c.reload(); err != nil {
+		c.err = err
+	}
+}
+
 // Update is a dispatch table. The handling for each state belongs to the file
 // named after that flow, so this is the whole of the routing.
 func (c *CollectionsPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -112,6 +134,12 @@ func (c *CollectionsPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if ev, ok := msg.(OperationError); ok {
 		c.err = ev.Err
 		return c, nil
+	}
+
+	// Ctrl+C always closes the whole collections popup, including nested
+	// search/confirm/name states, rather than only canceling a nested prompt.
+	if keyMsg, ok := msg.(tea.KeyMsg); ok && keyMsg.Type == tea.KeyCtrlC {
+		return c, func() tea.Msg { return DismissPopup{} }
 	}
 
 	switch c.state {
