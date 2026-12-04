@@ -66,12 +66,8 @@ func TestRequestChromeTabsAndKVField(t *testing.T) {
 
 	c.SetTab(1)
 	c.Sync(data)
-	if c.KVField() != "query" || !strings.Contains(c.content, "q  1") {
+	if c.KVField() != "" || !strings.Contains(c.content, "q: 1") {
 		t.Fatalf("field=%q content=%q", c.KVField(), c.content)
-	}
-	c.SetKVSelected("query", 0)
-	if c.KVSelected("query") != 0 {
-		t.Fatal("selection not stored")
 	}
 
 	data.BodyType = "form-data"

@@ -27,7 +27,7 @@ func keyMsg(s string) tea.KeyMsg {
 
 func testPopup(t *testing.T, w, h int) *CollectionsPopup {
 	t.Helper()
-	p := NewCollectionsPopup(testDB(t), w, h)
+	p := NewCollectionsPopup(store.NewDBStore(testDB(t)), w, h)
 	p.SetSize(w, h)
 	return p
 }

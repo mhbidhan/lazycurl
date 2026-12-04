@@ -20,12 +20,12 @@ func newExplorer(t *testing.T) (*ExplorerScreen, store.Collection) {
 	if err := store.SaveCollection(db, coll); err != nil {
 		t.Fatal(err)
 	}
-	return NewExplorerScreen(db, *coll, 80, 24), *coll
+	return NewExplorerScreen(store.NewDBStore(db), *coll, 80, 24), *coll
 }
 
 func addNode(t *testing.T, s *ExplorerScreen, coll store.Collection, parent *uint, name string, typ store.NodeType) store.Node {
 	t.Helper()
-	node, err := store.CreateNode(s.db, coll.ID, parent, 0, name, typ)
+	node, err := store.CreateNode(s.store.(*store.DBStore).DB, coll.ID, parent, 0, name, typ)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestExplorerCreateRenameDelete(t *testing.T) {
 	}
 	s.Update(cmd().(chrome.NamePromptEvent))
 
-	nodes, _ := store.GetNodes(s.db, coll.ID)
+	nodes, _ := store.GetNodes(s.store.(*store.DBStore).DB, coll.ID)
 	if len(nodes) != 1 || nodes[0].Name != "call" || nodes[0].Type != store.NodeTypeRequest {
 		t.Fatalf("created nodes = %+v", nodes)
 	}
@@ -183,7 +183,7 @@ func TestExplorerCreateRenameDelete(t *testing.T) {
 	// a with a trailing slash creates a directory and drops the slash.
 	s.Update(keyMsg("a"))
 	s.Update(chrome.NamePromptEvent{Value: "folder/"})
-	nodes, _ = store.GetNodes(s.db, coll.ID)
+	nodes, _ = store.GetNodes(s.store.(*store.DBStore).DB, coll.ID)
 	if len(nodes) != 2 || nodes[1].Name != "folder" || nodes[1].Type != store.NodeTypeDirectory {
 		t.Fatalf("slash nodes = %+v", nodes)
 	}
@@ -191,7 +191,7 @@ func TestExplorerCreateRenameDelete(t *testing.T) {
 	// A always creates a directory, even without a slash.
 	s.Update(keyMsg("A"))
 	s.Update(chrome.NamePromptEvent{Value: "sibling"})
-	nodes, _ = store.GetNodes(s.db, coll.ID)
+	nodes, _ = store.GetNodes(s.store.(*store.DBStore).DB, coll.ID)
 	if len(nodes) != 3 || nodes[2].Name != "sibling" || nodes[2].Type != store.NodeTypeDirectory {
 		t.Fatalf("sibling nodes = %+v", nodes)
 	}
@@ -202,7 +202,7 @@ func TestExplorerCreateRenameDelete(t *testing.T) {
 	if s.message != "Name cannot be empty" {
 		t.Fatalf("empty name message = %q", s.message)
 	}
-	nodes, _ = store.GetNodes(s.db, coll.ID)
+	nodes, _ = store.GetNodes(s.store.(*store.DBStore).DB, coll.ID)
 	if len(nodes) != 3 {
 		t.Fatalf("empty name created %d nodes", len(nodes))
 	}
@@ -210,7 +210,7 @@ func TestExplorerCreateRenameDelete(t *testing.T) {
 	selected := s.tree.currentID()
 	s.Update(keyMsg("r"))
 	s.Update(chrome.NamePromptEvent{Value: "renamed"})
-	nodes, _ = store.GetNodes(s.db, coll.ID)
+	nodes, _ = store.GetNodes(s.store.(*store.DBStore).DB, coll.ID)
 	found := false
 	for _, n := range nodes {
 		if n.ID == selected {
@@ -226,7 +226,7 @@ func TestExplorerCreateRenameDelete(t *testing.T) {
 		t.Fatalf("delete state = %d, open = %t", s.state, s.pm.IsOpen())
 	}
 	s.Update(chrome.ConfirmEvent{Confirmed: true})
-	nodes, _ = store.GetNodes(s.db, coll.ID)
+	nodes, _ = store.GetNodes(s.store.(*store.DBStore).DB, coll.ID)
 	if len(nodes) != 2 {
 		t.Fatalf("nodes after delete = %+v", nodes)
 	}
@@ -254,7 +254,7 @@ func TestExplorerMovePasteAndReorder(t *testing.T) {
 	s.Update(keyMsg("j"))
 	s.Update(keyMsg("p"))
 
-	childNode, err := store.GetNode(s.db, child.ID)
+	childNode, err := store.GetNode(s.store.(*store.DBStore).DB, child.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +268,7 @@ func TestExplorerMovePasteAndReorder(t *testing.T) {
 	third := addNode(t, s, coll, nil, "third", store.NodeTypeRequest)
 	s.Update(keyMsg("G"))
 	s.Update(keyMsg("K"))
-	nodes, _ := store.GetNodes(s.db, coll.ID)
+	nodes, _ := store.GetNodes(s.store.(*store.DBStore).DB, coll.ID)
 	var roots []string
 	for _, n := range nodes {
 		if n.ParentID == nil {
@@ -300,7 +300,7 @@ func TestExplorerPasteRevealsNodeInCollapsedDir(t *testing.T) {
 	s.Update(keyMsg("k")) // dir
 	s.Update(keyMsg("p"))
 
-	moved, err := store.GetNode(s.db, req.ID)
+	moved, err := store.GetNode(s.store.(*store.DBStore).DB, req.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +340,7 @@ func TestExplorerPasteKeepsMarkOnFailure(t *testing.T) {
 
 	s.Update(keyMsg("k")) // dir
 	s.Update(keyMsg("p"))
-	moved, err := store.GetNode(s.db, req.ID)
+	moved, err := store.GetNode(s.store.(*store.DBStore).DB, req.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,7 +362,7 @@ func TestExplorerCreateRevealsNodeInCollapsedDir(t *testing.T) {
 	s.Update(keyMsg("a"))
 	s.Update(chrome.NamePromptEvent{Value: "new"})
 
-	nodes, _ := store.GetNodes(s.db, coll.ID)
+	nodes, _ := store.GetNodes(s.store.(*store.DBStore).DB, coll.ID)
 	if len(nodes) != 2 || nodes[1].Name != "new" || nodes[1].ParentID == nil || *nodes[1].ParentID != dir.ID {
 		t.Fatalf("created nodes = %+v", nodes)
 	}
@@ -381,7 +381,7 @@ func TestExplorerCopyPaste(t *testing.T) {
 	if req.RequestID == nil {
 		t.Fatal("request node has no request")
 	}
-	if err := s.db.Model(&store.Request{}).Where("id = ?", *req.RequestID).Updates(map[string]any{
+	if err := s.store.(*store.DBStore).DB.Model(&store.Request{}).Where("id = ?", *req.RequestID).Updates(map[string]any{
 		"method": "POST", "url": "https://example.com",
 	}).Error; err != nil {
 		t.Fatal(err)
@@ -399,7 +399,7 @@ func TestExplorerCopyPaste(t *testing.T) {
 	s.Update(keyMsg("j")) // target
 	s.Update(keyMsg("p"))
 
-	nodes, _ := store.GetNodes(s.db, coll.ID)
+	nodes, _ := store.GetNodes(s.store.(*store.DBStore).DB, coll.ID)
 	var copies []store.Node
 	for _, n := range nodes {
 		if n.Name == "call" {
@@ -421,14 +421,14 @@ func TestExplorerCopyPaste(t *testing.T) {
 	if clone.RequestID == nil {
 		t.Fatal("copy lost request link")
 	}
-	clonedReq, err := store.GetRequest(s.db, *clone.RequestID)
+	clonedReq, err := store.GetRequest(s.store.(*store.DBStore).DB, *clone.RequestID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if clonedReq.Method != "POST" || clonedReq.URL != "https://example.com" {
 		t.Fatalf("copy lost request fields: %+v", clonedReq)
 	}
-	original, _ := store.GetNode(s.db, req.ID)
+	original, _ := store.GetNode(s.store.(*store.DBStore).DB, req.ID)
 	if original.ParentID == nil || *original.ParentID != source.ID {
 		t.Fatalf("original moved: parent = %v", original.ParentID)
 	}
@@ -455,7 +455,7 @@ func TestExplorerCopyDirectorySubtree(t *testing.T) {
 	s.Update(keyMsg("j")) // target
 	s.Update(keyMsg("p"))
 
-	nodes, _ := store.GetNodes(s.db, coll.ID)
+	nodes, _ := store.GetNodes(s.store.(*store.DBStore).DB, coll.ID)
 	if len(nodes) != 7 {
 		t.Fatalf("nodes after copy = %d, want 7", len(nodes))
 	}
@@ -500,7 +500,7 @@ func TestExplorerTreeKeepsChildUnderLateParent(t *testing.T) {
 	// Force the global position order to child, root, dir. The child is sorted
 	// before its parent, which must not make it a root-level row.
 	for id, pos := range map[uint]int{dir.ID: 2, rootReq.ID: 1} {
-		if err := s.db.Model(&store.Node{}).Where("id = ?", id).Update("position", pos).Error; err != nil {
+		if err := s.store.(*store.DBStore).DB.Model(&store.Node{}).Where("id = ?", id).Update("position", pos).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -535,7 +535,7 @@ func TestExplorerVirtualRootCreatesAtRealRoot(t *testing.T) {
 	s.Update(keyMsg("A"))
 	s.Update(chrome.NamePromptEvent{Value: "folder"})
 
-	nodes, _ := store.GetNodes(s.db, coll.ID)
+	nodes, _ := store.GetNodes(s.store.(*store.DBStore).DB, coll.ID)
 	if len(nodes) != 2 || strings.Join(namedNodes(nodes), ",") != "req,folder" {
 		t.Fatalf("nodes = %+v", nodes)
 	}
@@ -558,7 +558,7 @@ func TestExplorerVirtualRootPasteTargetsRealRoot(t *testing.T) {
 	s.Update(keyMsg("g")) // virtual root
 	s.Update(keyMsg("p"))
 
-	moved, err := store.GetNode(s.db, child.ID)
+	moved, err := store.GetNode(s.store.(*store.DBStore).DB, child.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -617,7 +617,7 @@ func TestExplorerVirtualRootIgnoresEditKeys(t *testing.T) {
 	if s.state != stateTree || s.pm.IsOpen() {
 		t.Fatalf("virtual root opened a prompt: state = %d, open = %t", s.state, s.pm.IsOpen())
 	}
-	nodes, _ := store.GetNodes(s.db, coll.ID)
+	nodes, _ := store.GetNodes(s.store.(*store.DBStore).DB, coll.ID)
 	if len(nodes) != 1 || nodes[0].Name != "folder" {
 		t.Fatalf("nodes changed: %+v", nodes)
 	}
@@ -625,7 +625,7 @@ func TestExplorerVirtualRootIgnoresEditKeys(t *testing.T) {
 
 func TestExplorerOperationErrorStatus(t *testing.T) {
 	s, _ := newExplorer(t)
-	sqlDB, err := s.db.DB()
+	sqlDB, err := s.store.(*store.DBStore).DB.DB()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -654,7 +654,7 @@ func TestRootSwitchesScreens(t *testing.T) {
 	if err := store.SaveCollection(db, coll); err != nil {
 		t.Fatal(err)
 	}
-	root := NewRoot(db)
+	root := NewRoot(store.NewDBStore(db), nil)
 	root.SetSize(80, 24)
 
 	root.Update(chrome.OpenCollectionMsg{Collection: *coll})

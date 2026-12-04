@@ -34,7 +34,7 @@ func TestCreateFlow(t *testing.T) {
 	if p.state != stateList || p.pm.IsOpen() {
 		t.Fatalf("create did not return to the list: state = %d, open = %t", p.state, p.pm.IsOpen())
 	}
-	rows, err := store.GetCollections(p.db)
+	rows, err := p.store.GetCollections()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestCreateFlow(t *testing.T) {
 
 func TestFailedCreateShowsStatusLine(t *testing.T) {
 	p := testPopup(t, 40, 12)
-	sqlDB, err := p.db.DB()
+	sqlDB, err := p.store.(*store.DBStore).DB.DB()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestFailedCreateShowsStatusLine(t *testing.T) {
 func TestOpenCollectionMessage(t *testing.T) {
 	p := testPopup(t, 40, 12)
 	coll := store.NewCollection("work")
-	if err := store.SaveCollection(p.db, coll); err != nil {
+	if err := p.store.SaveCollection(coll); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.reload(); err != nil {
@@ -107,10 +107,10 @@ func TestOpenCollectionMessage(t *testing.T) {
 
 func TestSearchFlow(t *testing.T) {
 	p := testPopup(t, 40, 12)
-	if err := store.SaveCollection(p.db, store.NewCollection("work")); err != nil {
+	if err := p.store.SaveCollection(store.NewCollection("work")); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveCollection(p.db, store.NewCollection("home")); err != nil {
+	if err := p.store.SaveCollection(store.NewCollection("home")); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.reload(); err != nil {
@@ -143,7 +143,7 @@ func TestSearchFlow(t *testing.T) {
 
 func TestDeleteFlow(t *testing.T) {
 	p := testPopup(t, 40, 12)
-	if err := store.SaveCollection(p.db, store.NewCollection("work")); err != nil {
+	if err := p.store.SaveCollection(store.NewCollection("work")); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.reload(); err != nil {
@@ -159,7 +159,7 @@ func TestDeleteFlow(t *testing.T) {
 	if p.state != stateList || p.pm.IsOpen() {
 		t.Fatalf("delete did not return to the list: state = %d", p.state)
 	}
-	rows, err := store.GetCollections(p.db)
+	rows, err := p.store.GetCollections()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestDeleteFlow(t *testing.T) {
 
 func TestRenameFlow(t *testing.T) {
 	p := testPopup(t, 40, 12)
-	if err := store.SaveCollection(p.db, store.NewCollection("work")); err != nil {
+	if err := p.store.SaveCollection(store.NewCollection("work")); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.reload(); err != nil {
@@ -203,7 +203,7 @@ func TestRenameFlow(t *testing.T) {
 	if p.state != stateList {
 		t.Fatal("rejected rename did not return to the list")
 	}
-	rows, _ := store.GetCollections(p.db)
+	rows, _ := p.store.GetCollections()
 	if rows[0].Name != "work" {
 		t.Fatalf("rejected rename changed the name to %q", rows[0].Name)
 	}
@@ -211,7 +211,7 @@ func TestRenameFlow(t *testing.T) {
 	p.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
 	p.Update(NamePromptEvent{Value: "home"})
 	p.Update(ConfirmEvent{Confirmed: true})
-	rows, _ = store.GetCollections(p.db)
+	rows, _ = p.store.GetCollections()
 	if rows[0].Name != "home" {
 		t.Fatalf("rename saved %q, want home", rows[0].Name)
 	}
@@ -220,7 +220,7 @@ func TestRenameFlow(t *testing.T) {
 func TestPopupShowsFourCollectionsAtMaxSize(t *testing.T) {
 	p := testPopup(t, 40, 14)
 	for _, name := range []string{"one", "two", "three", "four", "five", "six"} {
-		if err := store.SaveCollection(p.db, store.NewCollection(name)); err != nil {
+		if err := p.store.SaveCollection(store.NewCollection(name)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -244,7 +244,7 @@ func TestPopupShowsFourCollectionsAtMaxSize(t *testing.T) {
 
 func TestHelpLineHasOnlyFramePaddingBelow(t *testing.T) {
 	p := testPopup(t, 40, 14)
-	if err := store.SaveCollection(p.db, store.NewCollection("work")); err != nil {
+	if err := p.store.SaveCollection(store.NewCollection("work")); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.reload(); err != nil {
@@ -287,7 +287,7 @@ func TestHelpLineHasOnlyFramePaddingBelow(t *testing.T) {
 func TestPopupViewFitsItsArea(t *testing.T) {
 	for _, tc := range []struct{ w, h int }{{40, 12}, {30, 10}, {20, 8}, {14, 6}} {
 		p := testPopup(t, tc.w, tc.h)
-		if err := store.SaveCollection(p.db, store.NewCollection("work")); err != nil {
+		if err := p.store.SaveCollection(store.NewCollection("work")); err != nil {
 			t.Fatal(err)
 		}
 		if err := p.reload(); err != nil {

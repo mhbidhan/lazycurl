@@ -28,7 +28,7 @@ func TestHomeKeys(t *testing.T) {
 	if !strings.Contains(help, "keybinds") || !strings.Contains(help, "quit") {
 		t.Fatalf("short help = %q", help)
 	}
-	if len(k.GetKeybinds()) != 3 {
+	if len(k.GetKeybinds()) != 5 {
 		t.Fatalf("keybinds = %+v", k.GetKeybinds())
 	}
 }
@@ -122,8 +122,8 @@ func TestExplorerKeys(t *testing.T) {
 			t.Errorf("short help %q missing %q", help, want)
 		}
 	}
-	if got := len(k.GetKeybinds()); got != 19 {
-		t.Fatalf("keybinds = %d, want 19", got)
+	if got := len(k.GetKeybinds()); got != 20 {
+		t.Fatalf("keybinds = %d, want 20", got)
 	}
 }
 

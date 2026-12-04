@@ -30,7 +30,7 @@ func newRequestScreen(t *testing.T) (*RequestScreen, store.Collection, store.Nod
 			t.Fatal(err)
 		}
 	}
-	s := NewRequestScreen(db, *coll, node, 80, 24)
+	s := NewRequestScreen(store.NewDBStore(db), *coll, node, 80, 24)
 	return s, *coll, node
 }
 
@@ -173,6 +173,21 @@ func TestRequestEditMode(t *testing.T) {
 	}
 	if s.temp["url"] == "" {
 		t.Fatal("temp cleared")
+	}
+}
+
+func TestURLInputCtrlCClosesEditMode(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionURL)
+	s.Update(tea.KeyMsg{Type: tea.KeyCtrlM})
+	if s.mode != modeEdit || !s.urlChrome.Editing() {
+		t.Fatalf("not in URL edit mode: mode=%d editing=%v", s.mode, s.urlChrome.Editing())
+	}
+	s.Update(keyMsg("x"))
+	s.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if s.mode != modeNormal || s.editField != "" || s.urlChrome.Editing() {
+		t.Fatalf("ctrl+c did not close URL edit mode: mode=%d field=%q editing=%v", s.mode, s.editField, s.urlChrome.Editing())
 	}
 }
 
@@ -460,21 +475,22 @@ func TestRequestKVAddToggleDelete(t *testing.T) {
 	s, _, _ := newRequestScreen(t)
 	s.focus.SetPane(PaneRequest)
 	s.focus.SetSection(SectionRequest)
-	s.requestChrome.SetTab(int(TabParams))
-	s.temp["query"] = store.MarshalKeyValueFields([]store.KeyValueField{{Key: "a", Value: "1", Type: "text", Enabled: true}})
+	s.requestChrome.SetTab(int(TabBody))
+	s.temp["bodyType"] = "form-data"
+	s.temp["bodyFormData"] = store.MarshalKeyValueFields([]store.KeyValueField{{Key: "a", Value: "1", Type: "text", Enabled: true}})
 	s.syncChromes()
 	s.Update(keyMsg("a"))
-	rows, _ := store.ParseKeyValueFields(s.effective("query"))
+	rows, _ := store.ParseKeyValueFields(s.effective("bodyFormData"))
 	if len(rows) != 2 {
 		t.Fatalf("rows=%d", len(rows))
 	}
 	s.Update(keyMsg(" "))
-	rows, _ = store.ParseKeyValueFields(s.effective("query"))
-	if rows[s.requestChrome.KVSelected("query")].Enabled {
+	rows, _ = store.ParseKeyValueFields(s.effective("bodyFormData"))
+	if rows[s.requestChrome.KVSelected("bodyFormData")].Enabled {
 		t.Fatal("toggle did not disable")
 	}
 	s.Update(keyMsg("d"))
-	rows, _ = store.ParseKeyValueFields(s.effective("query"))
+	rows, _ = store.ParseKeyValueFields(s.effective("bodyFormData"))
 	if len(rows) != 1 {
 		t.Fatalf("rows=%d", len(rows))
 	}
@@ -973,5 +989,164 @@ func TestRequestScreenExplorerSplitAndBorder(t *testing.T) {
 	s.syncChromes()
 	if !s.focus.ExplorerFocused() {
 		t.Fatal("explorer pane not focused")
+	}
+}
+
+func TestHeaderParamJSONPrefillAndParse(t *testing.T) {
+	// Empty skeleton.
+	if got := headerParamEditorJSON(nil, "query"); !strings.Contains(got, "// Add params as json") || !strings.Contains(got, "{") {
+		t.Fatalf("params skeleton=%q", got)
+	}
+	if got := headerParamEditorJSON(nil, "headers"); !strings.Contains(got, "// Add headers as json") {
+		t.Fatalf("headers skeleton=%q", got)
+	}
+
+	// Unique string rows use object form.
+	simple := []store.KeyValueField{{Key: "Accept", Value: "application/json", Type: "text", Enabled: true}}
+	got := headerParamEditorJSON(simple, "headers")
+	if !strings.Contains(got, `"Accept": "application/json"`) || strings.Contains(got, `"enabled"`) {
+		t.Fatalf("simple prefill=%q", got)
+	}
+
+	// Duplicates prefer array form.
+	dup := append(append([]store.KeyValueField{}, simple...), store.KeyValueField{Key: "Accept", Value: "text/plain", Type: "text", Enabled: true})
+	if got := headerParamEditorJSON(dup, "headers"); !strings.Contains(got, `"key": "Accept"`) || !strings.Contains(got, `"value": "text/plain"`) {
+		t.Fatalf("duplicate prefill=%q", got)
+	}
+
+	// Disabled rows prefer array form.
+	disabled := []store.KeyValueField{{Key: "X", Value: "1", Type: "text", Enabled: false}}
+	if got := headerParamEditorJSON(disabled, "headers"); !strings.Contains(got, `"enabled": false`) {
+		t.Fatalf("disabled prefill=%q", got)
+	}
+
+	// Full-line // comments are stripped.
+	rows, err := parseHeaderParamJSON("// Add headers as json\n{\n  // cursor here\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("skeleton rows=%+v", rows)
+	}
+	rows, err = parseHeaderParamJSON(`{"X-Tag":["one","two"],"Accept":"application/json"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 || rows[0].Key != "Accept" || rows[1].Key != "X-Tag" || rows[2].Value != "two" {
+		t.Fatalf("rows=%+v", rows)
+	}
+	rows, err = parseHeaderParamJSON(`[{"key":"X","value":"1"},{"key":"X","value":"2","enabled":false,"type":"text"}]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0].Enabled != true || rows[1].Enabled != false {
+		t.Fatalf("array rows=%+v", rows)
+	}
+	if _, err := parseHeaderParamJSON(`{"X":1}`); err == nil {
+		t.Fatal("accepted non-string value")
+	}
+	if _, err := parseHeaderParamJSON(`{"X":[1]}`); err == nil {
+		t.Fatal("accepted non-string array value")
+	}
+}
+
+func TestHeaderParamEditorTempFileJSON(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.temp["query"] = store.MarshalKeyValueFields([]store.KeyValueField{{Key: "q", Value: "1", Type: "text", Enabled: true}})
+	path, err := s.editorTempFile("query")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(path)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"q": "1"`) || !strings.HasSuffix(path, ".json") {
+		t.Fatalf("path=%s data=%s", path, string(data))
+	}
+}
+
+func TestHeadersQueryEditorFinishRoutesAndInvalidJSONDoesNotCorrupt(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.requestChrome.SetTab(int(TabHeaders))
+	s.syncChromes()
+	before := s.effective("headers")
+
+	path := t.TempDir() + "/headers.json"
+	if err := os.WriteFile(path, []byte(`{"X-New":"yes"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s.Update(EditorFinishedMsg{Field: "headers", Path: path})
+	if got := s.effective("headers"); !strings.Contains(got, `"X-New"`) {
+		t.Fatalf("headers=%q", got)
+	}
+
+	bad := t.TempDir() + "/bad.json"
+	if err := os.WriteFile(bad, []byte(`{invalid`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	before = s.effective("headers")
+	s.Update(EditorFinishedMsg{Field: "headers", Path: bad})
+	if s.effective("headers") != before {
+		t.Fatalf("invalid JSON changed headers: %q", s.effective("headers"))
+	}
+	if !strings.Contains(s.message, "Invalid JSON") {
+		t.Fatalf("message=%q", s.message)
+	}
+}
+
+func TestHeaderParamRowActionsDoNotMutate(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.requestChrome.SetTab(int(TabHeaders))
+	s.syncChromes()
+	before := s.effective("headers")
+	s.Update(keyMsg("a"))
+	s.Update(keyMsg(" "))
+	s.Update(keyMsg("d"))
+	if s.effective("headers") != before {
+		t.Fatalf("headers mutated: %q", s.effective("headers"))
+	}
+}
+
+func TestEffectiveRequestIncludesBodyFieldsAndSaveWritesThem(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.temp["bodyType"] = "form-data"
+	s.temp["bodyRawType"] = "text"
+	s.temp["body"] = "x"
+	s.temp["bodyFormData"] = store.MarshalKeyValueFields([]store.KeyValueField{{Key: "a", Value: "1", Enabled: true}})
+	s.temp["bodyURLEncoded"] = store.MarshalKeyValueFields([]store.KeyValueField{{Key: "b", Value: "2", Enabled: true}})
+	req := s.effectiveRequest()
+	if req.BodyType != "form-data" || req.BodyFormData == "" || req.BodyURLEncoded == "" {
+		t.Fatalf("effective=%+v", req)
+	}
+
+	s.focus.SetPane(PaneRequest)
+	s.Update(keyMsg(":"))
+	s.Update(keyMsg("w"))
+	s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if s.effective("bodyType") != "form-data" || s.request.BodyFormData == "" {
+		t.Fatalf("saved=%+v temp=%+v", s.request, s.temp)
+	}
+}
+
+func TestCurlExportPopupOpensWithEffectiveRequest(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.temp["body"] = `{"ok":true}`
+	s.temp["bodyType"] = "raw"
+	s.temp["bodyRawType"] = "json"
+	s.syncChromes()
+	s.Update(keyMsg("C"))
+	if !s.pm.IsOpen() {
+		t.Fatal("C did not open curl export")
+	}
+	if view := s.View(); !strings.Contains(view, "curl -X 'POST'") || !strings.Contains(view, "https://example.com") {
+		t.Fatalf("export view:\n%s", view)
 	}
 }

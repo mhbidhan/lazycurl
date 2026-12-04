@@ -29,7 +29,7 @@ func keyMsg(s string) tea.KeyMsg {
 }
 
 func TestHomeScreenRouting(t *testing.T) {
-	s := NewHomeScreen(testDB(t), 80, 24)
+	s := NewHomeScreen(store.NewDBStore(testDB(t)), 80, 24)
 
 	s.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
@@ -75,7 +75,7 @@ func TestHomeScreenRouting(t *testing.T) {
 }
 
 func TestHomeScreenIgnoresGlobalKeysUnderPopup(t *testing.T) {
-	s := NewHomeScreen(testDB(t), 80, 24)
+	s := NewHomeScreen(store.NewDBStore(testDB(t)), 80, 24)
 	s.Update(keyMsg("c"))
 
 	// q belongs to the home screen; while a popup is open it must not quit.
