@@ -71,6 +71,9 @@ type Request struct {
 	Body           string // raw text body, or binary file path when BodyType=binary
 	BodyFormData   string // JSON-encoded []KeyValueField
 	BodyURLEncoded string // JSON-encoded []KeyValueField
+
+	PreRequestScript  string
+	PostRequestScript string
 }
 
 // TableName names the table GORM maps requests to.
