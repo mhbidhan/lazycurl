@@ -318,11 +318,20 @@ func (t *explorerTree) scrollToCursor() {
 	}
 }
 
-// view draws the title outside the viewport so scrolling cannot hide it.
-func (t *explorerTree) view() string {
-	title := lipgloss.NewStyle().
+// titleView renders the collection title outside the viewport.
+func (t *explorerTree) titleView() string {
+	return lipgloss.NewStyle().
 		Foreground(lipgloss.Color(theme.Heading)).
 		Align(lipgloss.Center, lipgloss.Center).
 		Render(t.title)
-	return lipgloss.JoinVertical(lipgloss.Top, title, ui.GapVertical(explorerHeaderRows-1), t.vp.View())
+}
+
+// rowsView renders the scrollable tree rows.
+func (t *explorerTree) rowsView() string {
+	return t.vp.View()
+}
+
+// view draws the title outside the viewport so scrolling cannot hide it.
+func (t *explorerTree) view() string {
+	return lipgloss.JoinVertical(lipgloss.Top, t.titleView(), ui.GapVertical(explorerHeaderRows-1), t.rowsView())
 }

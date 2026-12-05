@@ -982,8 +982,11 @@ func TestRequestScreenExplorerSplitAndBorder(t *testing.T) {
 	}
 
 	view := s.View()
-	if !strings.Contains(view, "Explorer") {
-		t.Fatalf("explorer border/title missing:\n%s", view)
+	if strings.Contains(view, "Explorer") {
+		t.Fatalf("explorer title should be removed:\n%s", view)
+	}
+	if !strings.Contains(view, "Collection: work") {
+		t.Fatalf("explorer content missing:\n%s", view)
 	}
 	s.focus.SetPane(PaneExplorer)
 	s.syncChromes()

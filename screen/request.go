@@ -269,7 +269,7 @@ func (s *RequestScreen) View() string {
 	}
 
 	explorerView := chrome.RenderPanel(
-		"Explorer",
+		"",
 		s.explorer.View(),
 		s.focus.ExplorerFocused(),
 		false,

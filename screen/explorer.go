@@ -20,7 +20,7 @@ const (
 	explorerHeaderRows = 2
 	explorerSearchRows = 2
 	explorerFooterRows = 2
-	explorerEnvRows    = 1
+	explorerEnvRows    = 2
 )
 
 // Popup IDs owned by the explorer. Popup managers are per screen, so these do
@@ -167,7 +167,7 @@ func (s *ExplorerScreen) environmentView() string {
 	return lipgloss.NewStyle().
 		MaxWidth(s.width).
 		Width(s.width).
-		Foreground(lipgloss.Color(theme.Muted)).
+		Foreground(lipgloss.Color(theme.Heading)).
 		Render(label)
 }
 
@@ -340,7 +340,7 @@ func (s *ExplorerScreen) View() string {
 		return overlay(s.width, s.height, m.View())
 	}
 
-	parts := []string{s.tree.view(), s.searchView(), s.environmentView()}
+	parts := []string{s.tree.titleView(), s.environmentView(), ui.GapVertical(1), s.tree.rowsView(), s.searchView()}
 	if s.showHelp {
 		parts = append(parts, s.keybind.ShortHelp())
 	}
