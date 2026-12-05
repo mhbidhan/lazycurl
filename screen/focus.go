@@ -25,6 +25,7 @@ const (
 	TabBody RequestTab = iota
 	TabParams
 	TabHeaders
+	TabScripts
 )
 
 // FocusManager tracks the active pane, section, and visual focus state. Tabs

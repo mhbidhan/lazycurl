@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -15,92 +14,15 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/mhbidhan/lazycurl/store"
-	"github.com/mhbidhan/lazycurl/variable"
+	"github.com/mhbidhan/lazycurl/script"
 )
 
-func (s *RequestScreen) buildRequest() (*http.Request, error) {
-	resolver, err := variable.NewResolver(s.environment)
-	if err != nil {
-		return nil, err
-	}
-	var missing []string
-	seenMissing := map[string]struct{}{}
-	resolve := func(text string) string {
-		out, miss := resolver.Resolve(text)
-		for _, name := range miss {
-			if _, ok := seenMissing[name]; ok {
-				continue
-			}
-			seenMissing[name] = struct{}{}
-			missing = append(missing, name)
-		}
-		return out
-	}
-	resolveRows := func(field string) ([]store.KeyValueField, error) {
-		rows, err := store.ParseKeyValueFields(s.effective(field))
-		if err != nil {
-			return nil, err
-		}
-		resolved := make([]store.KeyValueField, 0, len(rows))
-		for _, row := range rows {
-			if !row.Enabled {
-				continue
-			}
-			row.Key = resolve(row.Key)
-			row.Value = resolve(row.Value)
-			if strings.TrimSpace(row.Key) == "" {
-				continue
-			}
-			resolved = append(resolved, row)
-		}
-		return resolved, nil
-	}
-
-	method := strings.ToUpper(strings.TrimSpace(s.effective("method")))
+func buildHTTPRequest(req script.Request) (*http.Request, error) {
+	method := strings.ToUpper(strings.TrimSpace(req.Method))
 	if method == "" {
 		return nil, errors.New("method is required")
 	}
-	rawURL := strings.TrimSpace(resolve(s.effective("url")))
-
-	headerRows, err := resolveRows("headers")
-	if err != nil {
-		return nil, errors.New("invalid headers")
-	}
-	queryRows, err := resolveRows("query")
-	if err != nil {
-		return nil, errors.New("invalid params")
-	}
-
-	bodyType := s.effective("bodyType")
-	if bodyType == "" {
-		bodyType = "none"
-	}
-	rawBody := ""
-	var urlEncodedRows []store.KeyValueField
-	var formDataRows []store.KeyValueField
-	binaryPath := ""
-	switch bodyType {
-	case "raw":
-		rawBody = resolve(s.effective("body"))
-	case "x-www-form-urlencoded":
-		urlEncodedRows, err = resolveRows("bodyURLEncoded")
-		if err != nil {
-			return nil, errors.New("invalid body")
-		}
-	case "binary":
-		binaryPath = strings.TrimSpace(resolve(s.effective("body")))
-	case "form-data":
-		formDataRows, err = resolveRows("bodyFormData")
-		if err != nil {
-			return nil, errors.New("invalid body")
-		}
-	}
-
-	if len(missing) > 0 {
-		return nil, fmt.Errorf("undefined variables: %s", strings.Join(missing, ", "))
-	}
-
+	rawURL := strings.TrimSpace(req.URL)
 	if rawURL == "" {
 		return nil, errors.New("url is required")
 	}
@@ -110,74 +32,88 @@ func (s *RequestScreen) buildRequest() (*http.Request, error) {
 	}
 
 	q := parsed.Query()
-	for _, row := range queryRows {
-		q.Add(row.Key, row.Value)
+	for _, row := range req.Params {
+		if row.Enabled && strings.TrimSpace(row.Key) != "" {
+			q.Add(row.Key, row.Value)
+		}
 	}
 	parsed.RawQuery = q.Encode()
 
-	req, err := http.NewRequest(method, parsed.String(), nil)
+	httpReq, err := http.NewRequest(method, parsed.String(), nil)
 	if err != nil {
 		return nil, err
 	}
-	for _, row := range headerRows {
-		req.Header.Add(row.Key, row.Value)
+	for _, row := range req.Headers {
+		if row.Enabled && strings.TrimSpace(row.Key) != "" {
+			httpReq.Header.Add(row.Key, row.Value)
+		}
 	}
 
 	hasContentType := false
-	for k := range req.Header {
+	for k := range httpReq.Header {
 		if strings.EqualFold(k, "Content-Type") {
 			hasContentType = true
 			break
 		}
 	}
 
+	bodyType := req.BodyType
+	if bodyType == "" {
+		bodyType = "none"
+	}
 	switch bodyType {
 	case "none":
-		req.Body = nil
-		req.ContentLength = 0
+		httpReq.Body = nil
+		httpReq.ContentLength = 0
 	case "raw":
-		if rawBody != "" {
-			req.Body = io.NopCloser(bytes.NewBufferString(rawBody))
+		if req.Body != "" {
+			httpReq.Body = io.NopCloser(bytes.NewBufferString(req.Body))
 		}
-		rawType := s.effective("bodyRawType")
+		rawType := req.BodyRawType
 		if rawType == "" {
 			rawType = "json"
 		}
 		if !hasContentType {
 			switch rawType {
 			case "json":
-				req.Header.Set("Content-Type", "application/json")
+				httpReq.Header.Set("Content-Type", "application/json")
 			case "text":
-				req.Header.Set("Content-Type", "text/plain; charset=utf-8")
+				httpReq.Header.Set("Content-Type", "text/plain; charset=utf-8")
 			case "html":
-				req.Header.Set("Content-Type", "text/html; charset=utf-8")
+				httpReq.Header.Set("Content-Type", "text/html; charset=utf-8")
 			}
 		}
 	case "x-www-form-urlencoded":
 		vals := url.Values{}
-		for _, row := range urlEncodedRows {
-			vals.Add(row.Key, row.Value)
+		for _, row := range req.URLEncoded {
+			if row.Enabled && strings.TrimSpace(row.Key) != "" {
+				vals.Add(row.Key, row.Value)
+			}
 		}
-		req.Body = io.NopCloser(strings.NewReader(vals.Encode()))
+		httpReq.Body = io.NopCloser(strings.NewReader(vals.Encode()))
 		if !hasContentType {
-			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			httpReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		}
 	case "binary":
-		if binaryPath == "" {
+		path := strings.TrimSpace(req.Body)
+		if path == "" {
 			return nil, errors.New("binary path is required")
 		}
-		data, err := os.ReadFile(binaryPath)
+		data, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}
-		req.Body = io.NopCloser(bytes.NewReader(data))
+		httpReq.Body = io.NopCloser(bytes.NewReader(data))
 		if !hasContentType {
-			req.Header.Set("Content-Type", "application/octet-stream")
+			httpReq.Header.Set("Content-Type", "application/octet-stream")
 		}
 	case "form-data":
 		var buf bytes.Buffer
 		writer := multipart.NewWriter(&buf)
-		for _, row := range formDataRows {
+		for _, row := range req.FormData {
+			if !row.Enabled || strings.TrimSpace(row.Key) == "" {
+				continue
+			}
 			if row.Type == "file" {
 				f, err := os.Open(row.Value)
 				if err != nil {
@@ -195,19 +131,27 @@ func (s *RequestScreen) buildRequest() (*http.Request, error) {
 			}
 		}
 		writer.Close()
-		req.Body = io.NopCloser(bytes.NewReader(buf.Bytes()))
+		httpReq.Body = io.NopCloser(bytes.NewReader(buf.Bytes()))
 		if !hasContentType {
-			req.Header.Set("Content-Type", writer.FormDataContentType())
+			httpReq.Header.Set("Content-Type", writer.FormDataContentType())
 		}
 	}
-	return req, nil
+	return httpReq, nil
+}
+
+func (s *RequestScreen) buildRequest() (*http.Request, error) {
+	prepared, err := s.prepareRequest()
+	if err != nil {
+		return nil, err
+	}
+	return buildHTTPRequest(prepared)
 }
 
 func (s *RequestScreen) executeRequest() tea.Cmd {
 	if s.running {
 		return nil
 	}
-	req, err := s.buildRequest()
+	prepared, err := s.prepareRequest()
 	if err != nil {
 		s.err = err
 		s.response = nil
@@ -215,25 +159,59 @@ func (s *RequestScreen) executeRequest() tea.Cmd {
 		s.syncChromes()
 		return nil
 	}
+
+	s.runID++
+	runID := s.runID
 	s.running = true
 	s.err = nil
 	s.response = nil
-	s.message = "Running..."
-	s.syncChromes()
+	s.preScriptLogs = nil
+	s.preScriptErr = nil
+	s.postScriptLogs = nil
+	s.postScriptErr = nil
+	preScript := s.effective("preScript")
+	postScript := s.effective("postScript")
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	parentCtx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
+	s.runCtx = parentCtx
 
+	if strings.TrimSpace(preScript) == "" {
+		s.message = "Running..."
+		s.syncChromes()
+		httpCtx, httpCancel := context.WithTimeout(parentCtx, 30*time.Second)
+		_ = httpCancel
+		return s.httpRequestCmd(runID, httpCtx, prepared, postScript, s.scriptEnv())
+	}
+
+	s.message = "Running pre-request script..."
+	s.syncChromes()
+	runner := s.scriptRunner
+	env := s.scriptEnv()
+	reqCopy := prepared
 	return func() tea.Msg {
+		result, err := runner.Run(parentCtx, preScript, script.Input{Phase: script.PhasePre, Env: env, Request: reqCopy})
+		return PreScriptFinishedMsg{RunID: runID, Result: result, Err: err}
+	}
+}
+
+func (s *RequestScreen) httpRequestCmd(runID int, ctx context.Context, prepared script.Request, postScript string, env map[string]string) tea.Cmd {
+	runner := s.scriptRunner
+	return func() tea.Msg {
+		req, err := buildHTTPRequest(prepared)
+		if err != nil {
+			return RequestFinishedMsg{RunID: runID, Err: err}
+		}
 		start := time.Now()
 		resp, err := http.DefaultClient.Do(req.WithContext(ctx))
 		duration := time.Since(start)
 		if err != nil {
-			return RequestFinishedMsg{Err: err, Duration: duration.String()}
+			return RequestFinishedMsg{RunID: runID, Err: err, Duration: duration.String()}
 		}
 		defer resp.Body.Close()
 		body, _ := io.ReadAll(resp.Body)
-		return RequestFinishedMsg{
+		msg := RequestFinishedMsg{
+			RunID:      runID,
 			StatusCode: resp.StatusCode,
 			Status:     resp.Status,
 			Headers:    resp.Header.Clone(),
@@ -241,5 +219,18 @@ func (s *RequestScreen) executeRequest() tea.Cmd {
 			Body:       string(body),
 			Duration:   duration.String(),
 		}
+
+		if strings.TrimSpace(postScript) == "" {
+			return msg
+		}
+		sr := scriptResponseFromHTTP(resp, string(body), duration.String(), resp.Cookies())
+		result, postErr := runner.Run(context.Background(), postScript, script.Input{Phase: script.PhasePost, Env: env, Request: prepared, Response: &sr})
+		msg.PostLogs = append([]string{}, result.Logs...)
+		msg.PostScriptErr = postErr
+		if postErr == nil {
+			msg.PostEnv = result.Env
+			msg.PostResponse = result.Response
+		}
+		return msg
 	}
 }

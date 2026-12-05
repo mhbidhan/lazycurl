@@ -194,3 +194,13 @@ func TestRequestScreenForwardsEToExplorer(t *testing.T) {
 		t.Fatal("expected explorer env popup to open")
 	}
 }
+
+func TestEffectiveRequestIncludesScripts(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.temp["preScript"] = "console.log('pre')"
+	s.temp["postScript"] = "console.log('post')"
+	req := s.effectiveRequest()
+	if req.PreRequestScript != "console.log('pre')" || req.PostRequestScript != "console.log('post')" {
+		t.Fatalf("scripts=%q %q", req.PreRequestScript, req.PostRequestScript)
+	}
+}

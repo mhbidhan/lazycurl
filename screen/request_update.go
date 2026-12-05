@@ -1,8 +1,11 @@
 package screen
 
 import (
+	"context"
+	"errors"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
@@ -160,7 +163,57 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, nil
 	}
 
+	if ev, ok := msg.(PreScriptFinishedMsg); ok {
+		if ev.RunID != s.runID {
+			return s, nil
+		}
+		if s.runCtx != nil && s.runCtx.Err() != nil {
+			return s, nil
+		}
+		if ev.Err != nil {
+			s.running = false
+			s.preScriptErr = ev.Err
+			s.preScriptLogs = append([]string{}, ev.Result.Logs...)
+			s.err = ev.Err
+			s.response = nil
+			s.message = "Pre script error: " + ev.Err.Error()
+			s.syncChromes()
+			return s, nil
+		}
+		if s.environment != nil {
+			if err := s.applyScriptEnv(ev.Result.Env); err != nil {
+				s.running = false
+				s.err = err
+				s.preScriptErr = err
+				s.preScriptLogs = append([]string{}, ev.Result.Logs...)
+				s.message = "Error: " + err.Error()
+				s.syncChromes()
+				return s, nil
+			}
+		}
+		prepared := ev.Result.Request
+		if prepared == nil {
+			s.running = false
+			s.err = errors.New("pre script returned no request")
+			s.preScriptErr = s.err
+			s.preScriptLogs = append([]string{}, ev.Result.Logs...)
+			s.message = "Pre script error: " + s.err.Error()
+			s.syncChromes()
+			return s, nil
+		}
+		s.preScriptLogs = append([]string{}, ev.Result.Logs...)
+		s.preScriptErr = nil
+		s.message = "Running..."
+		s.syncChromes()
+		postScript := s.effective("postScript")
+		httpCtx, _ := context.WithTimeout(s.runCtx, 30*time.Second)
+		return s, s.httpRequestCmd(ev.RunID, httpCtx, *prepared, postScript, s.scriptEnv())
+	}
+
 	if ev, ok := msg.(RequestFinishedMsg); ok {
+		if ev.RunID != 0 && ev.RunID != s.runID {
+			return s, nil
+		}
 		s.running = false
 		if s.cancel != nil {
 			s.cancel()
@@ -181,8 +234,25 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				Body:       ev.Body,
 				Duration:   ev.Duration,
 			}
+			if ev.PostResponse != nil && ev.PostScriptErr == nil {
+				applyScriptResponse(s.response, ev.PostResponse)
+			}
 			s.responseChrome.Reset()
-			s.message = "Request completed"
+			if ev.PostLogs != nil || ev.PostScriptErr != nil || ev.PostResponse != nil || ev.PostEnv != nil {
+				s.postScriptLogs = append([]string{}, ev.PostLogs...)
+				s.postScriptErr = ev.PostScriptErr
+			}
+			if ev.PostScriptErr != nil {
+				s.message = "Post script error: " + ev.PostScriptErr.Error()
+			} else {
+				s.message = "Request completed"
+			}
+			if ev.PostScriptErr == nil && s.environment != nil && ev.PostEnv != nil {
+				if err := s.applyScriptEnv(ev.PostEnv); err != nil {
+					s.postScriptErr = err
+					s.message = "Error: " + err.Error()
+				}
+			}
 		}
 		s.syncChromes()
 		return s, nil
@@ -425,6 +495,10 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return s, nil
 	case key.Matches(keyMsg, kb.Help):
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.requestChrome.Tab() == int(TabScripts) {
+			s.pm.Open(requestScriptHelpPopup)
+			return s, nil
+		}
 		s.pm.Open(requestHelpPopup)
 		return s, nil
 	case key.Matches(keyMsg, kb.NextFocus):
@@ -467,6 +541,14 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return s, nil
 	case key.Matches(keyMsg, kb.Cancel):
+		if s.running {
+			s.cancelInFlight()
+			return s, nil
+		}
+		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.focus.IsActive(SectionRequest) && s.requestChrome.Tab() == int(TabScripts) {
+			s.deactivate()
+			return s, nil
+		}
 		s.cancelInFlight()
 		return s, nil
 	case key.Matches(keyMsg, kb.Escape):
@@ -556,6 +638,12 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return s, s.startExternalEditor("query")
 			case TabHeaders:
 				return s, s.startExternalEditor("headers")
+			case TabScripts:
+				field := "preScript"
+				if s.requestChrome.ScriptTab() == 1 {
+					field = "postScript"
+				}
+				return s, s.startExternalEditor(field)
 			case TabBody:
 				if s.effective("bodyType") == "raw" {
 					return s, s.startExternalEditor("body")
@@ -644,9 +732,21 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.deactivate()
 		}
 		return s, nil
+	case key.Matches(keyMsg, kb.TabScripts):
+		if s.focus.RequestFocused() {
+			s.focus.SetSection(SectionRequest)
+			s.requestChrome.SetTab(int(TabScripts))
+			s.focus.Activate()
+			s.syncChromes()
+		}
+		return s, nil
 	case key.Matches(keyMsg, kb.PrevTab):
 		if s.focus.RequestFocused() && s.focus.Section == SectionRequest {
-			s.requestChrome.SetTab(chrome.CycleTab(s.requestChrome.Tab(), -1, 3))
+			if s.requestChrome.Tab() == int(TabScripts) && s.focus.IsActive(SectionRequest) {
+				s.requestChrome.SetScriptTab(chrome.CycleTab(s.requestChrome.ScriptTab(), -1, 2))
+			} else {
+				s.requestChrome.SetTab(chrome.CycleTab(s.requestChrome.Tab(), -1, 4))
+			}
 			s.syncChromes()
 		} else if s.focus.RequestFocused() && s.focus.Section == SectionResponse {
 			s.responseChrome.SetTab(chrome.CycleTab(s.responseChrome.Tab(), -1, 3))
@@ -655,7 +755,11 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, nil
 	case key.Matches(keyMsg, kb.NextTab):
 		if s.focus.RequestFocused() && s.focus.Section == SectionRequest {
-			s.requestChrome.SetTab(chrome.CycleTab(s.requestChrome.Tab(), 1, 3))
+			if s.requestChrome.Tab() == int(TabScripts) && s.focus.IsActive(SectionRequest) {
+				s.requestChrome.SetScriptTab(chrome.CycleTab(s.requestChrome.ScriptTab(), 1, 2))
+			} else {
+				s.requestChrome.SetTab(chrome.CycleTab(s.requestChrome.Tab(), 1, 4))
+			}
 			s.syncChromes()
 		} else if s.focus.RequestFocused() && s.focus.Section == SectionResponse {
 			s.responseChrome.SetTab(chrome.CycleTab(s.responseChrome.Tab(), 1, 3))
@@ -700,10 +804,12 @@ func (s *RequestScreen) cancelInFlight() {
 	if !s.running {
 		return
 	}
+	s.runID++
 	if s.cancel != nil {
 		s.cancel()
 	}
 	s.cancel = nil
+	s.runCtx = nil
 	s.running = false
 	s.message = "Canceled"
 	s.syncChromes()

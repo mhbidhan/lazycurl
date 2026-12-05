@@ -31,6 +31,10 @@ func (s *RequestScreen) effective(field string) string {
 		return s.request.Headers
 	case "query":
 		return s.request.Query
+	case "preScript":
+		return s.request.PreRequestScript
+	case "postScript":
+		return s.request.PostRequestScript
 	}
 	return ""
 }
@@ -61,6 +65,8 @@ func (s *RequestScreen) effectiveRequest() store.Request {
 	req.Body = s.effective("body")
 	req.BodyFormData = s.effective("bodyFormData")
 	req.BodyURLEncoded = s.effective("bodyURLEncoded")
+	req.PreRequestScript = s.effective("preScript")
+	req.PostRequestScript = s.effective("postScript")
 	store.NormalizeRequest(&req)
 	return req
 }

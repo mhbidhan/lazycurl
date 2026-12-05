@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/mhbidhan/lazycurl/chrome"
 	"github.com/mhbidhan/lazycurl/keybind"
+	"github.com/mhbidhan/lazycurl/script"
 	"github.com/mhbidhan/lazycurl/store"
 	"github.com/mhbidhan/lazycurl/ui"
 )
@@ -19,6 +20,7 @@ const (
 	requestRawTypePopup    chrome.PopupID = "request_raw_type"
 	requestNamePopup       chrome.PopupID = "request_name"
 	requestCurlExportPopup chrome.PopupID = "request_curl_export"
+	requestScriptHelpPopup chrome.PopupID = "request_script_help"
 )
 
 // RequestScreen hosts the explorer pane and request panel side by side. It owns
@@ -46,9 +48,16 @@ type RequestScreen struct {
 	err     error
 	message string
 
-	running  bool
-	cancel   context.CancelFunc
-	response *ExecutionResponse
+	running        bool
+	cancel         context.CancelFunc
+	runCtx         context.Context
+	response       *ExecutionResponse
+	scriptRunner   script.Runner
+	preScriptLogs  []string
+	preScriptErr   error
+	postScriptLogs []string
+	postScriptErr  error
+	runID          int
 
 	mode      int
 	editField string
@@ -90,6 +99,7 @@ func NewRequestScreen(storeImpl store.Store, coll store.Collection, node store.N
 	pm.Register(requestBodyTypePopup, bodyTypePicker)
 	pm.Register(requestRawTypePopup, rawTypePicker)
 	pm.Register(requestNamePopup, namePrompt)
+	pm.Register(requestScriptHelpPopup, chrome.NewScriptHelpPopup(50, 16))
 	pm.Register(chrome.PopupCollections, chrome.NewCollectionsPopup(storeImpl, 30, 8))
 
 	s := &RequestScreen{
@@ -108,6 +118,7 @@ func NewRequestScreen(storeImpl store.Store, coll store.Collection, node store.N
 		urlChrome:      chrome.NewURLChrome(),
 		requestChrome:  chrome.NewRequestChrome(),
 		responseChrome: chrome.NewResponseChrome(),
+		scriptRunner:   script.NewNodeRunner(),
 	}
 	if node.ID == 0 {
 		s.focus.SetPane(PaneExplorer)
@@ -131,6 +142,12 @@ func (s *RequestScreen) SetSize(w, h int) {
 
 	contentW, contentH := ui.PopupContentSize(s.width, s.height, 40, 12)
 	s.pm.SetSize(contentW, contentH)
+	scriptW, scriptH := ui.PopupContentSize(s.width, s.height, 80, 24)
+	if p, ok := s.pm.Model(requestScriptHelpPopup); ok {
+		if sz, ok := p.(chrome.Sizer); ok {
+			sz.SetSize(scriptW, scriptH)
+		}
+	}
 }
 
 // OpenRequest populates the request panel with a selected request.
@@ -158,6 +175,10 @@ func (s *RequestScreen) OpenRequest(msg chrome.OpenRequestMsg) {
 	s.response = nil
 	s.err = nil
 	s.running = false
+	s.preScriptLogs = nil
+	s.preScriptErr = nil
+	s.postScriptLogs = nil
+	s.postScriptErr = nil
 	s.syncChromes()
 }
 
@@ -220,13 +241,19 @@ func (s *RequestScreen) syncChromes() {
 
 func (s *RequestScreen) requestData() chrome.RequestData {
 	return chrome.RequestData{
-		BodyType:    s.effective("bodyType"),
-		BodyRawType: s.effective("bodyRawType"),
-		Body:        s.effective("body"),
-		Headers:     s.kvRows("headers"),
-		Query:       s.kvRows("query"),
-		FormData:    s.kvRows("bodyFormData"),
-		URLEncoded:  s.kvRows("bodyURLEncoded"),
+		BodyType:       s.effective("bodyType"),
+		BodyRawType:    s.effective("bodyRawType"),
+		Body:           s.effective("body"),
+		Headers:        s.kvRows("headers"),
+		Query:          s.kvRows("query"),
+		FormData:       s.kvRows("bodyFormData"),
+		URLEncoded:     s.kvRows("bodyURLEncoded"),
+		PreScript:      s.effective("preScript"),
+		PostScript:     s.effective("postScript"),
+		PreScriptLogs:  s.preScriptLogs,
+		PreScriptErr:   s.preScriptErr,
+		PostScriptLogs: s.postScriptLogs,
+		PostScriptErr:  s.postScriptErr,
 	}
 }
 

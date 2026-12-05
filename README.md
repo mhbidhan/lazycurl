@@ -21,6 +21,8 @@ navigation. The product goal, coding guidelines and guardrails are in
   request panel to export an editable request as one copyable curl line.
 - Headers and params can be edited as JSON in `$EDITOR`; params/headers views
   are read-only.
+- Request scripts: per-request pre/post JavaScript scripts run with Node in a
+  restricted VM (`lz.env`, `lz.req`, `lz.res`) with a 5-second timeout.
 
 Request editing, sending HTTP calls, and viewing responses live in the request
 panel. Method, URL, request, and response are separate chromes; request fields
@@ -122,7 +124,7 @@ structured key/value tables.
 | `enter`           | activate section; press again to edit the body |
 | `esc`             | deactivate section (or clear request)          |
 | `q`               | back to home from any active request section   |
-| `e`               | edit body / headers / params JSON in `$EDITOR` |
+| `e`               | edit body / headers / params / script in `$EDITOR` |
 | `C`               | collections popup                              |
 | `X`               | export active request as curl                  |
 | `ctrl+c`          | cancel in-flight request; stay in request view |
@@ -132,10 +134,31 @@ structured key/value tables.
 | `I`               | import curl into a temp request                |
 | `4`               | focus response                                 |
 | `1` / `2` / `3`   | body / params / headers tab                    |
-| `[` / `]`         | previous / next tab                            |
+| `5`               | scripts tab                                    |
+| `[` / `]`         | previous / next tab (pre/post on scripts)      |
 | `y`               | yank focused URL, body, or response            |
 | `ctrl+enter`      | execute the focused request                    |
 | `?`               | keybinds popup                                 |
+
+## Scripting
+
+Requests can have `pre` and `post` JavaScript scripts (Request tab: `scripts`,
+then `[`/`]` to switch pre/post). Press `enter` to activate the Scripts section,
+then `enter` or `e` to edit the active script in `$EDITOR` (`.js` temp file).
+Script source is syntax-highlighted in the TUI and is never auto-formatted.
+
+Scripts run synchronously with Node (`node` on PATH) in a restricted VM (5s
+timeout). Available API:
+
+- `lz.env.get/set/unset/all()` and `lz.env.name` access (writes persist to the
+  active environment only after a successful script; no active env makes writes fail)
+- `lz.req` (mutable in pre scripts; frozen snapshot in post scripts)
+- `lz.res` (mutable in post scripts)
+- `console.log/info/warn/error` and `lz.log()` (captured in Scripts output)
+
+Pre scripts run after `{{variable}}` resolution and before HTTP; pre failure
+aborts the request. Post scripts run after a successful HTTP response; post
+failure keeps the response and shows an error.
 
 ## Develop
 

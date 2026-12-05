@@ -20,6 +20,8 @@ func Highlight(body, contentType string) string {
 		lexerName = "xml"
 	case strings.Contains(lower, "html"):
 		lexerName = "html"
+	case strings.Contains(lower, "javascript"), strings.Contains(lower, "ecmascript"):
+		lexerName = "javascript"
 	default:
 		trimmed := strings.TrimSpace(body)
 		if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {

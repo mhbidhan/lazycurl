@@ -29,6 +29,7 @@ type RequestKeys struct {
 	TabBody    key.Binding
 	TabParams  key.Binding
 	TabHeaders key.Binding
+	TabScripts key.Binding
 	PrevTab    key.Binding
 	NextTab    key.Binding
 
@@ -65,6 +66,7 @@ func NewRequestKeys() *RequestKeys {
 		TabBody:    key.NewBinding(key.WithKeys("1"), key.WithHelp("1", "body tab")),
 		TabParams:  key.NewBinding(key.WithKeys("2"), key.WithHelp("2", "params tab")),
 		TabHeaders: key.NewBinding(key.WithKeys("3"), key.WithHelp("3", "headers tab")),
+		TabScripts: key.NewBinding(key.WithKeys("5"), key.WithHelp("5", "scripts tab")),
 		PrevTab:    key.NewBinding(key.WithKeys("["), key.WithHelp("[", "previous tab")),
 		NextTab:    key.NewBinding(key.WithKeys("]"), key.WithHelp("]", "next tab")),
 
@@ -92,7 +94,7 @@ func (k *RequestKeys) GetKeybinds() []KeyInfo {
 		{Key: "q", Help: "back to home"},
 		{Key: "ctrl+c", Help: "cancel in-flight request; stay in request"},
 		{Key: "X", Help: "export curl"},
-		{Key: "e", Help: "edit body, headers, or params JSON in $EDITOR"},
+		{Key: "e", Help: "edit body, headers, params, or script in $EDITOR"},
 
 		{Key: "4", Help: "focus response"},
 		{Key: "y", Help: "yank focused value"},
@@ -100,8 +102,9 @@ func (k *RequestKeys) GetKeybinds() []KeyInfo {
 		{Key: "1", Help: "body tab"},
 		{Key: "2", Help: "params tab"},
 		{Key: "3", Help: "headers tab"},
-		{Key: "[", Help: "previous tab"},
-		{Key: "]", Help: "next tab"},
+		{Key: "5", Help: "scripts tab"},
+		{Key: "[", Help: "previous tab / pre-post script"},
+		{Key: "]", Help: "next tab / pre-post script"},
 		{Key: "g/G", Help: "active section top/bottom"},
 		{Key: "C", Help: "collections"},
 		{Key: "I", Help: "import curl"},

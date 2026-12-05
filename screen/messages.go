@@ -3,6 +3,7 @@ package screen
 import (
 	"net/http"
 
+	"github.com/mhbidhan/lazycurl/script"
 	"github.com/mhbidhan/lazycurl/store"
 )
 
@@ -22,15 +23,27 @@ type ExecutionResponse struct {
 	Duration   string
 }
 
+// PreScriptFinishedMsg is emitted when a pre-request script completes.
+type PreScriptFinishedMsg struct {
+	RunID  int
+	Result script.Result
+	Err    error
+}
+
 // RequestFinishedMsg is emitted when an async request completes.
 type RequestFinishedMsg struct {
-	StatusCode int
-	Status     string
-	Headers    http.Header
-	Cookies    []*http.Cookie
-	Body       string
-	Duration   string
-	Err        error
+	RunID         int
+	StatusCode    int
+	Status        string
+	Headers       http.Header
+	Cookies       []*http.Cookie
+	Body          string
+	Duration      string
+	Err           error
+	PostLogs      []string
+	PostScriptErr error
+	PostEnv       map[string]string
+	PostResponse  *script.Response
 }
 
 // EditorFinishedMsg is emitted when an external editor exits.

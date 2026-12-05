@@ -69,6 +69,9 @@ func (s *RequestScreen) editorTempFile(field string) (string, error) {
 		default:
 			ext = ".txt"
 		}
+	case "preScript", "postScript":
+		text = s.effective(field)
+		ext = ".js"
 	default:
 		text = s.effective(field)
 	}

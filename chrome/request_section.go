@@ -10,19 +10,26 @@ import (
 
 // RequestData is the snapshot the request chrome draws.
 type RequestData struct {
-	BodyType    string
-	BodyRawType string
-	Body        string
-	Headers     []store.KeyValueField
-	Query       []store.KeyValueField
-	FormData    []store.KeyValueField
-	URLEncoded  []store.KeyValueField
+	BodyType       string
+	BodyRawType    string
+	Body           string
+	Headers        []store.KeyValueField
+	Query          []store.KeyValueField
+	FormData       []store.KeyValueField
+	URLEncoded     []store.KeyValueField
+	PreScript      string
+	PostScript     string
+	PreScriptLogs  []string
+	PreScriptErr   error
+	PostScriptLogs []string
+	PostScriptErr  error
 }
 
 // RequestChrome owns the request viewport, tab, scroll cursor and KV selection.
 type RequestChrome struct {
 	vp         viewport.Model
 	tab        int
+	scriptTab  int
 	cursor     int
 	content    string
 	data       RequestData
@@ -58,6 +65,12 @@ func (c *RequestChrome) Tab() int { return c.tab }
 
 // SetTab changes the active request tab. Call Sync to rebuild the content.
 func (c *RequestChrome) SetTab(tab int) { c.tab = tab }
+
+// ScriptTab returns the active script sub-tab.
+func (c *RequestChrome) ScriptTab() int { return c.scriptTab }
+
+// SetScriptTab changes the active script sub-tab.
+func (c *RequestChrome) SetScriptTab(tab int) { c.scriptTab = tab }
 
 // Cursor returns the scroll cursor line.
 func (c *RequestChrome) Cursor() int { return c.cursor }
@@ -114,6 +127,7 @@ func (c *RequestChrome) ResetCursor() {
 // Reset clears transient state for a newly opened request.
 func (c *RequestChrome) Reset() {
 	c.tab = 0
+	c.scriptTab = 0
 	c.cursor = 0
 	c.content = ""
 	c.vp.SetContent("")
@@ -153,8 +167,11 @@ func (c *RequestChrome) SetKVSelected(field string, index int) {
 
 // View draws the cached request chrome.
 func (c *RequestChrome) View() string {
-	tabs := RenderTabs([]string{"body", "params", "headers"}, c.tab, c.focused)
+	tabs := RenderTabs([]string{"body", "params", "headers", "scripts"}, c.tab, c.focused)
 	body := tabs + "\n" + c.vp.View()
+	if c.tab == 3 {
+		body += "\n" + RenderTabs([]string{"pre", "post"}, c.scriptTab, c.focused)
+	}
 	return RenderPanel("Request", body, c.focused, c.active, c.width, c.height)
 }
 
@@ -164,7 +181,11 @@ func (c *RequestChrome) applySize() {
 		width = max(width-1, 1)
 	}
 	c.vp.Width = width
-	c.vp.Height = max(PanelContentHeight(c.height)-2, 1)
+	rows := 2
+	if c.tab == 3 {
+		rows = 3
+	}
+	c.vp.Height = max(PanelContentHeight(c.height)-rows, 1)
 }
 
 func (c *RequestChrome) scrollToCursor() {
@@ -216,6 +237,38 @@ func (c *RequestChrome) buildContent() string {
 		return RenderKeyValueLines(c.data.Query, "(no params)")
 	case 2:
 		return RenderKeyValueLines(c.data.Headers, "(no headers)")
+	case 3:
+		script := c.data.PreScript
+		label := "(empty pre-request script)"
+		logs := c.data.PreScriptLogs
+		scriptErr := c.data.PreScriptErr
+		if c.scriptTab == 1 {
+			script = c.data.PostScript
+			label = "(empty post-request script)"
+			logs = c.data.PostScriptLogs
+			scriptErr = c.data.PostScriptErr
+		}
+		var b strings.Builder
+		if strings.TrimSpace(script) == "" {
+			b.WriteString(label)
+		} else {
+			b.WriteString(ui.Highlight(script, "application/javascript"))
+		}
+		if len(logs) > 0 || scriptErr != nil {
+			b.WriteString("\n--- output ---\n")
+			for _, line := range logs {
+				b.WriteString(line)
+				b.WriteString("\n")
+			}
+			if scriptErr != nil {
+				b.WriteString("Error: " + scriptErr.Error())
+			} else {
+				out := b.String()
+				out = strings.TrimSuffix(out, "\n")
+				return out
+			}
+		}
+		return strings.TrimSuffix(b.String(), "\n")
 	}
 	return ""
 }
