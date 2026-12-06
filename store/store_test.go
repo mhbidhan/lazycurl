@@ -2,6 +2,8 @@ package store
 
 import (
 	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -20,14 +22,15 @@ func testDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-func TestInitDB(t *testing.T) {
+func TestInitDBDev(t *testing.T) {
 	t.Chdir(t.TempDir())
+	t.Setenv("LAZYCURL_DEV", "1")
 
 	db := InitDB()
 	if db == nil {
 		t.Fatal("InitDB returned nil")
 	}
-	if _, err := os.Stat("tmp/lazycurl.db"); err != nil {
+	if _, err := os.Stat(filepath.Join("tmp", "lazycurl.db")); err != nil {
 		t.Fatalf("database file missing: %v", err)
 	}
 	if !db.Migrator().HasTable(&Collection{}) {
@@ -38,6 +41,98 @@ func TestInitDB(t *testing.T) {
 	}
 	if !db.Migrator().HasTable(&Environment{}) {
 		t.Fatal("environments table was not migrated")
+	}
+}
+
+func TestDBPathOverride(t *testing.T) {
+	want := filepath.Join(t.TempDir(), "custom", "lazycurl.db")
+	t.Setenv("LAZYCURL_DB", want)
+	t.Setenv("LAZYCURL_DEV", "")
+
+	got, err := DBPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("path = %q, want %q", got, want)
+	}
+}
+
+func TestDBPathDev(t *testing.T) {
+	t.Setenv("LAZYCURL_DB", "")
+	t.Setenv("LAZYCURL_DEV", "1")
+
+	got, err := DBPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join("tmp", "lazycurl.db")
+	if got != want {
+		t.Fatalf("path = %q, want %q", got, want)
+	}
+}
+
+func TestDBPathUsesOSDataDir(t *testing.T) {
+	t.Setenv("LAZYCURL_DB", "")
+	t.Setenv("LAZYCURL_DEV", "")
+
+	got, err := DBPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var want string
+	if runtime.GOOS == "linux" {
+		if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
+			want = filepath.Join(xdg, "lazycurl", "lazycurl.db")
+		} else {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				t.Fatal(err)
+			}
+			want = filepath.Join(home, ".local", "share", "lazycurl", "lazycurl.db")
+		}
+	} else {
+		dir, err := os.UserConfigDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want = filepath.Join(dir, "lazycurl", "lazycurl.db")
+	}
+	if got != want {
+		t.Fatalf("path = %q, want %q", got, want)
+	}
+}
+
+func TestDBPathXDGDataHome(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("XDG_DATA_HOME is Linux-specific")
+	}
+	dataHome := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", dataHome)
+	t.Setenv("LAZYCURL_DB", "")
+	t.Setenv("LAZYCURL_DEV", "")
+
+	got, err := DBPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(dataHome, "lazycurl", "lazycurl.db")
+	if got != want {
+		t.Fatalf("path = %q, want %q", got, want)
+	}
+}
+
+func TestInitDBOverride(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "custom", "lazycurl.db")
+	t.Setenv("LAZYCURL_DB", path)
+
+	db := InitDB()
+	if db == nil {
+		t.Fatal("InitDB returned nil")
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("database file missing: %v", err)
 	}
 }
 

@@ -3,6 +3,8 @@ package store
 import (
 	"log"
 	"os"
+	"path/filepath"
+	"runtime"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -36,14 +38,51 @@ type Store interface {
 	SetActiveEnvironment(collectionID uint, envID *uint) error
 }
 
-// InitDB opens the local SQLite database and migrates the collection schema.
-// The file lives in tmp/ relative to the working directory.
+// DBPath returns the SQLite database path.
+//
+// LAZYCURL_DB overrides the full file path. LAZYCURL_DEV=1 keeps the legacy
+// local-development path tmp/lazycurl.db in the current working directory.
+// Otherwise the database is stored in the OS user data directory.
+func DBPath() (string, error) {
+	if p := os.Getenv("LAZYCURL_DB"); p != "" {
+		return p, nil
+	}
+	if os.Getenv("LAZYCURL_DEV") == "1" {
+		return filepath.Join("tmp", "lazycurl.db"), nil
+	}
+
+	dir, err := userDataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "lazycurl", "lazycurl.db"), nil
+}
+
+func userDataDir() (string, error) {
+	if runtime.GOOS == "linux" {
+		if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
+			return xdg, nil
+		}
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(home, ".local", "share"), nil
+	}
+	return os.UserConfigDir()
+}
+
+// InitDB opens the SQLite database and migrates the collection schema.
 func InitDB() *gorm.DB {
-	if err := os.MkdirAll("tmp", 0o755); err != nil {
+	path, err := DBPath()
+	if err != nil {
+		log.Fatal("Failed to resolve database path:", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		log.Fatal("Failed to create data directory:", err)
 	}
 
-	db, err := gorm.Open(sqlite.Open("tmp/lazycurl.db"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
 	if err != nil {
 		log.Fatal("Failed to connect database:", err)
 	}
