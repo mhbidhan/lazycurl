@@ -12,7 +12,7 @@ This is a Go TUI application. The goal of this application is to make a function
 - `air` is the live-reload dev loop (`air.toml` builds `./bin/main`, excludes `tmp/` and `bin/`); go.mod targets Go 1.26.7.
 
 ## Runtime and state
-- `store.InitDB` creates `tmp/lazycurl.db` and runs `AutoMigrate` on every start. `bin/` and `tmp/` are gitignored; keep build output and the DB out of commits.
+- `store.InitDB` resolves the DB path with `store.DBPath` and runs `AutoMigrate` on every start. Installed builds use the OS user data directory; `LAZYCURL_DEV=1` uses `tmp/lazycurl.db` (air sets it), and `LAZYCURL_DB` overrides the full path. `bin/` and `tmp/` are gitignored; keep build output and the DB out of commits.
 
 ## Wiring worth knowing
 - `main.go` → `screen.Root` → `screen.HomeScreen`. HomeScreen registers the top-level popups and is the only place they are sized.

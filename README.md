@@ -168,8 +168,17 @@ failure keeps the response and shows an error.
 - `air` — rebuild and restart on source changes using `air.toml`; output goes to
   `bin/`.
 
-The database is `tmp/lazycurl.db`, created and migrated on startup. Both `bin/`
-and `tmp/` are gitignored.
+The database is created and migrated on startup. It lives in the OS user data
+directory by default:
+
+- Linux: `$XDG_DATA_HOME/lazycurl/lazycurl.db` or
+  `~/.local/share/lazycurl/lazycurl.db`
+- macOS: `~/Library/Application Support/lazycurl/lazycurl.db`
+- Windows: `%AppData%\lazycurl\lazycurl.db`
+
+When running from the source tree, set `LAZYCURL_DEV=1` to use
+`tmp/lazycurl.db`; `air` sets this automatically. Set `LAZYCURL_DB` to a full
+path to override the database location. Both `bin/` and `tmp/` are gitignored.
 
 ## Layout
 
