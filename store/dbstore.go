@@ -48,6 +48,10 @@ func (s *DBStore) GetRequest(id uint) (*Request, error) { return GetRequest(s.DB
 
 func (s *DBStore) DeleteRequest(id uint) error { return DeleteRequest(s.DB, id) }
 
+func (s *DBStore) SaveRequestCopy(collectionID uint, name string, req *Request) (Node, error) {
+	return SaveRequestCopy(s.DB, collectionID, name, req)
+}
+
 var _ Store = (*DBStore)(nil)
 
 func (s *DBStore) GetEnvironments(collectionID uint) ([]Environment, error) {

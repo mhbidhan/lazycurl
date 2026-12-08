@@ -30,6 +30,7 @@ type Store interface {
 	SaveRequest(*Request) error
 	GetRequest(uint) (*Request, error)
 	DeleteRequest(uint) error
+	SaveRequestCopy(collectionID uint, name string, req *Request) (Node, error)
 
 	GetEnvironments(collectionID uint) ([]Environment, error)
 	GetEnvironment(id uint) (*Environment, error)
