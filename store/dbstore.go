@@ -63,3 +63,7 @@ func (s *DBStore) DeleteEnvironment(id uint) error { return DeleteEnvironment(s.
 func (s *DBStore) SetActiveEnvironment(collectionID uint, envID *uint) error {
 	return SetActiveEnvironment(s.DB, collectionID, envID)
 }
+
+func (s *DBStore) ImportCollection(in CollectionImport) (*Collection, ImportSummary, error) {
+	return ImportCollection(s.DB, in)
+}

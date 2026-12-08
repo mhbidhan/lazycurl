@@ -36,6 +36,37 @@ type Store interface {
 	SaveEnvironment(*Environment) error
 	DeleteEnvironment(id uint) error
 	SetActiveEnvironment(collectionID uint, envID *uint) error
+
+	ImportCollection(CollectionImport) (*Collection, ImportSummary, error)
+}
+
+// CollectionImport is a normalized collection payload for atomic import.
+type CollectionImport struct {
+	Name         string
+	Nodes        []ImportNode
+	Environments []ImportEnvironment
+}
+
+// ImportNode is a folder or request in import order.
+type ImportNode struct {
+	Name     string
+	Type     NodeType
+	Children []ImportNode
+	Request  *Request
+}
+
+// ImportEnvironment is a named variable set for import.
+type ImportEnvironment struct {
+	Name      string
+	Variables string // JSON object/array accepted by ParseVariables
+}
+
+// ImportSummary reports what was created.
+type ImportSummary struct {
+	Folders      int
+	Requests     int
+	Environments int
+	Name         string
 }
 
 // DBPath returns the SQLite database path.
