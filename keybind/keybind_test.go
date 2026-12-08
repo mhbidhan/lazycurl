@@ -20,6 +20,9 @@ func TestHomeKeys(t *testing.T) {
 	if !key.Matches(runeKey("c"), k.Collections) {
 		t.Error("c should open collections")
 	}
+	if !key.Matches(runeKey(":"), k.Command) {
+		t.Error(": should open command mode")
+	}
 	if !key.Matches(runeKey("q"), k.Quit) {
 		t.Error("q should quit")
 	}
@@ -28,7 +31,7 @@ func TestHomeKeys(t *testing.T) {
 	if !strings.Contains(help, "keybinds") || !strings.Contains(help, "quit") {
 		t.Fatalf("short help = %q", help)
 	}
-	if len(k.GetKeybinds()) != 5 {
+	if len(k.GetKeybinds()) != 6 {
 		t.Fatalf("keybinds = %+v", k.GetKeybinds())
 	}
 }
@@ -101,6 +104,8 @@ func TestExplorerKeys(t *testing.T) {
 		{runeKey("h"), k.Collapse},
 		{runeKey("l"), k.Expand},
 		{runeKey("enter"), k.Toggle},
+		{runeKey("="), k.ExpandAll},
+		{runeKey("-"), k.CollapseAll},
 		{runeKey("g"), k.Top},
 		{runeKey("G"), k.Bottom},
 		{runeKey("/"), k.Search},
@@ -113,6 +118,7 @@ func TestExplorerKeys(t *testing.T) {
 		{runeKey("p"), k.Paste},
 		{runeKey("J"), k.MoveDown},
 		{runeKey("K"), k.MoveUp},
+		{runeKey(":"), k.Command},
 		{runeKey("?"), k.Help},
 		{runeKey("q"), k.Back},
 		{tea.KeyMsg{Type: tea.KeyDown}, k.CursorDown},
@@ -132,8 +138,8 @@ func TestExplorerKeys(t *testing.T) {
 			t.Errorf("short help %q missing %q", help, want)
 		}
 	}
-	if got := len(k.GetKeybinds()); got != 21 {
-		t.Fatalf("keybinds = %d, want 21", got)
+	if got := len(k.GetKeybinds()); got != 24 {
+		t.Fatalf("keybinds = %d, want 24", got)
 	}
 }
 

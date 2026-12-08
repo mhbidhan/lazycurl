@@ -7,19 +7,20 @@ import (
 )
 
 func (s *RequestScreen) executeCommand() tea.Cmd {
-	cmd := strings.TrimSpace(s.command)
+	cmdLine := strings.TrimSpace(s.command)
 	s.command = ""
-	switch cmd {
+	s.mode = modeNormal
+
+	name, _, _ := parseFileCommand(cmdLine)
+	switch name {
 	case "w", ":w":
 		req := s.effectiveRequest()
 		if err := s.store.SaveRequest(&req); err != nil {
-			s.mode = modeNormal
 			s.message = "Error: " + err.Error()
 			return nil
 		}
 		s.request = req
 		s.temp = make(map[string]string)
-		s.mode = modeNormal
 		s.message = "Saved"
 		s.syncChromes()
 		if s.node.ID != 0 {
@@ -30,8 +31,23 @@ func (s *RequestScreen) executeCommand() tea.Cmd {
 		return nil
 	case "q", ":q":
 		return s.backHome()
+	case "import":
+		return runImportCommand(s.persist, cmdLine)
+	case "export":
+		msg, err := runExportCommand(s.store, &s.collection, cmdLine)
+		if err != nil {
+			if err.Error() == "unknown command" {
+				s.message = "Unknown command"
+			} else if err.Error() == "No collection is open" {
+				s.message = "No collection is open"
+			} else {
+				s.message = "Export failed: " + err.Error()
+			}
+			return nil
+		}
+		s.message = msg
+		return nil
 	default:
-		s.mode = modeNormal
 		s.message = "Unknown command"
 		return nil
 	}

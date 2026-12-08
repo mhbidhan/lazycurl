@@ -54,6 +54,7 @@ func TestExplorerTreeNavigation(t *testing.T) {
 	api := addNode(t, s, coll, nil, "api", store.NodeTypeDirectory)
 	addNode(t, s, coll, &api.ID, "list", store.NodeTypeRequest)
 	addNode(t, s, coll, nil, "health", store.NodeTypeRequest)
+	s.Update(keyMsg("=")) // expand all (default is collapsed)
 
 	view := s.View()
 	for _, want := range []string{"Collection: work", "api", "list", "health", "▾", "GET"} {
@@ -237,6 +238,7 @@ func TestExplorerMovePasteAndReorder(t *testing.T) {
 	alpha := addNode(t, s, coll, nil, "alpha", store.NodeTypeDirectory)
 	child := addNode(t, s, coll, &alpha.ID, "child", store.NodeTypeRequest)
 	beta := addNode(t, s, coll, nil, "beta", store.NodeTypeDirectory)
+	s.tree.expandAll()
 
 	// Rows are virtual, alpha, child, beta. The removed m binding must be inert.
 	s.Update(keyMsg("j")) // alpha
@@ -288,6 +290,7 @@ func TestExplorerPasteRevealsNodeInCollapsedDir(t *testing.T) {
 	dir := addNode(t, s, coll, nil, "dir", store.NodeTypeDirectory)
 	addNode(t, s, coll, &dir.ID, "existing", store.NodeTypeRequest)
 	req := addNode(t, s, coll, nil, "req", store.NodeTypeRequest)
+	s.tree.expandAll()
 
 	s.Update(keyMsg("g")) // virtual root
 	s.Update(keyMsg("j")) // dir
@@ -325,6 +328,7 @@ func TestExplorerPasteKeepsMarkOnFailure(t *testing.T) {
 	s, coll := newExplorer(t)
 	dir := addNode(t, s, coll, nil, "dir", store.NodeTypeDirectory)
 	req := addNode(t, s, coll, nil, "req", store.NodeTypeRequest)
+	s.tree.expandAll()
 
 	s.Update(keyMsg("j")) // dir
 	s.Update(keyMsg("j")) // req
@@ -355,6 +359,7 @@ func TestExplorerPasteKeepsMarkOnFailure(t *testing.T) {
 func TestExplorerCreateRevealsNodeInCollapsedDir(t *testing.T) {
 	s, coll := newExplorer(t)
 	dir := addNode(t, s, coll, nil, "dir", store.NodeTypeDirectory)
+	s.tree.expandAll()
 
 	s.Update(keyMsg("g")) // virtual root
 	s.Update(keyMsg("j")) // dir
@@ -387,6 +392,7 @@ func TestExplorerCopyPaste(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := addNode(t, s, coll, nil, "target", store.NodeTypeDirectory)
+	s.tree.expandAll()
 	addNode(t, s, coll, &target.ID, "existing", store.NodeTypeRequest)
 
 	s.Update(keyMsg("g")) // virtual root
@@ -446,6 +452,7 @@ func TestExplorerCopyDirectorySubtree(t *testing.T) {
 	child := addNode(t, s, coll, &source.ID, "nested", store.NodeTypeDirectory)
 	req := addNode(t, s, coll, &child.ID, "deep", store.NodeTypeRequest)
 	target := addNode(t, s, coll, nil, "target", store.NodeTypeDirectory)
+	s.tree.expandAll()
 
 	s.Update(keyMsg("g")) // virtual root
 	s.Update(keyMsg("j")) // folder
@@ -505,6 +512,7 @@ func TestExplorerTreeKeepsChildUnderLateParent(t *testing.T) {
 		}
 	}
 	s.reload()
+	s.tree.expandAll()
 
 	if len(s.tree.rows) != 4 {
 		t.Fatalf("rows = %+v", s.tree.rows)
@@ -550,6 +558,7 @@ func TestExplorerVirtualRootPasteTargetsRealRoot(t *testing.T) {
 	s, coll := newExplorer(t)
 	dir := addNode(t, s, coll, nil, "folder", store.NodeTypeDirectory)
 	child := addNode(t, s, coll, &dir.ID, "child", store.NodeTypeRequest)
+	s.tree.expandAll()
 
 	s.Update(keyMsg("g")) // virtual root
 	s.Update(keyMsg("j")) // folder
@@ -587,6 +596,7 @@ func TestExplorerVirtualRootRevealsCollapsedRootEdits(t *testing.T) {
 	// Pasting into the real root must do the same.
 	dir := addNode(t, s, coll, nil, "folder", store.NodeTypeDirectory)
 	child := addNode(t, s, coll, &dir.ID, "child", store.NodeTypeRequest)
+	s.tree.expandAll()
 	s.Update(keyMsg("g")) // virtual root
 	s.Update(keyMsg("j")) // req
 	s.Update(keyMsg("j")) // folder

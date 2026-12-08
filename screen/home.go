@@ -15,8 +15,13 @@ type HomeScreen struct {
 	width  int
 	height int
 
+	store   store.Store
 	keybind *keybind.HomeKeys
 	pm      *chrome.PopupManager
+
+	commandMode bool
+	command     string
+	message     string
 }
 
 // How big a popup is allowed to get. Both are caps rather than sizes: a popup
@@ -37,6 +42,7 @@ func NewHomeScreen(store store.Store, w, h int) *HomeScreen {
 	pm.Register(chrome.PopupCollections, chrome.NewCollectionsPopup(store, 30, 8))
 
 	s := &HomeScreen{
+		store:   store,
 		keybind: kb,
 		pm:      pm,
 	}
@@ -73,6 +79,10 @@ func (s *HomeScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return s, nil
 	}
+	if ev, ok := msg.(commandStatusMsg); ok {
+		s.message = ev.Text
+		return s, nil
+	}
 
 	// A popup owns every other key while it is open, so the bindings below
 	// never fire underneath it.
@@ -81,7 +91,45 @@ func (s *HomeScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	if keyMsg, ok := msg.(tea.KeyMsg); ok {
+		if s.commandMode {
+			switch {
+			case keyMsg.Type == tea.KeyEsc || keyMsg.Type == tea.KeyCtrlC:
+				s.commandMode = false
+				s.command = ""
+				return s, nil
+			case keyMsg.Type == tea.KeyBackspace:
+				if len(s.command) > 0 {
+					s.command = s.command[:len(s.command)-1]
+				}
+				return s, nil
+			case keybind.IsEnter(keyMsg):
+				cmdLine := s.command
+				s.commandMode = false
+				s.command = ""
+				name, _, _ := parseFileCommand(cmdLine)
+				switch name {
+				case "import":
+					return s, runImportCommand(s.store, cmdLine)
+				case "export":
+					s.message = "No collection is open"
+					return s, nil
+				default:
+					s.message = "Unknown command"
+					return s, nil
+				}
+			case len(keyMsg.Runes) > 0:
+				s.command += string(keyMsg.Runes)
+				return s, nil
+			}
+			return s, nil
+		}
+
+		s.message = ""
 		switch {
+		case keyMsg.String() == ":":
+			s.commandMode = true
+			s.command = ""
+			return s, nil
 		case key.Matches(keyMsg, s.keybind.Keybind):
 			s.pm.Open(chrome.PopupHelp)
 			return s, nil
@@ -103,12 +151,13 @@ func (s *HomeScreen) View() string {
 		return overlay(s.width, s.height, m.View())
 	}
 
-	content := lipgloss.JoinVertical(
-		lipgloss.Center,
-		ui.Logo,
-		ui.GapVertical(1),
-		s.keybind.ShortHelp(),
-	)
+	parts := []string{ui.Logo, ui.GapVertical(1), s.keybind.ShortHelp()}
+	if s.commandMode {
+		parts = append(parts, "", "[COMMAND] :"+s.command)
+	} else if s.message != "" {
+		parts = append(parts, "", s.message)
+	}
+	content := lipgloss.JoinVertical(lipgloss.Center, parts...)
 	return overlay(s.width, s.height, content)
 }
 
@@ -130,4 +179,4 @@ func overlay(w, h int, content string) string {
 }
 
 // AllowsGlobalKeys reports whether a root-level key may open.
-func (s *HomeScreen) AllowsGlobalKeys() bool { return !s.pm.IsOpen() }
+func (s *HomeScreen) AllowsGlobalKeys() bool { return !s.pm.IsOpen() && !s.commandMode }

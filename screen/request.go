@@ -27,6 +27,7 @@ const (
 // coordination and state; the four chromes own their own layout and rendering.
 type RequestScreen struct {
 	store       store.Store
+	persist     store.Store
 	collection  store.Collection
 	environment *store.Environment
 	node        store.Node
@@ -76,6 +77,12 @@ type RequestScreen struct {
 
 // NewRequestScreen builds the request workspace for a collection node.
 func NewRequestScreen(storeImpl store.Store, coll store.Collection, node store.Node, w, h int) *RequestScreen {
+	return NewRequestScreenWithExplorer(storeImpl, coll, node, w, h, nil)
+}
+
+// NewRequestScreenWithExplorer builds the request workspace, reusing an existing
+// explorer when provided to preserve expansion/selection state.
+func NewRequestScreenWithExplorer(storeImpl store.Store, coll store.Collection, node store.Node, w, h int, explorer *ExplorerScreen) *RequestScreen {
 	req := store.Request{}
 	if node.RequestID != nil {
 		if loaded, err := storeImpl.GetRequest(*node.RequestID); err == nil && loaded != nil {
@@ -84,7 +91,13 @@ func NewRequestScreen(storeImpl store.Store, coll store.Collection, node store.N
 	}
 
 	keys := keybind.NewRequestKeys()
-	explorer := NewExplorerScreen(storeImpl, coll, w, h)
+	if explorer == nil {
+		explorer = NewExplorerScreen(storeImpl, coll, w, h)
+	} else {
+		explorer.SetSize(w, h)
+		explorer.collection = coll
+		explorer.store = storeImpl
+	}
 	explorer.SetShowHelp(false)
 	explorer.FocusNode(node.ID)
 
@@ -104,6 +117,7 @@ func NewRequestScreen(storeImpl store.Store, coll store.Collection, node store.N
 
 	s := &RequestScreen{
 		store:          storeImpl,
+		persist:        storeImpl,
 		collection:     coll,
 		environment:    coll.ActiveEnvironment,
 		node:           node,
@@ -132,6 +146,14 @@ func NewRequestScreen(storeImpl store.Store, coll store.Collection, node store.N
 }
 
 // SetSize lays out the explorer split and gives every request chrome a rectangle.
+// SetPersistStore sets the persistent store used for collection imports.
+func (s *RequestScreen) SetPersistStore(st store.Store) {
+	s.persist = st
+	if s.explorer != nil {
+		s.explorer.SetPersistStore(st)
+	}
+}
+
 func (s *RequestScreen) SetSize(w, h int) {
 	s.width, s.height = max(w, 1), max(h, 1)
 	s.explorerWidth = max(s.width*20/100, 20)
@@ -364,5 +386,11 @@ func (s *RequestScreen) requestPanelView() string {
 
 // AllowsGlobalKeys reports whether a root-level key may open.
 func (s *RequestScreen) AllowsGlobalKeys() bool {
-	return s.mode == modeNormal && !s.pm.IsOpen() && !s.explorer.pm.IsOpen()
+	if s.mode != modeNormal || s.pm.IsOpen() {
+		return false
+	}
+	if s.focus.ExplorerFocused() {
+		return s.explorer.AllowsGlobalKeys()
+	}
+	return !s.explorer.pm.IsOpen()
 }

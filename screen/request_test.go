@@ -124,6 +124,7 @@ func TestRequestBackToExplorer(t *testing.T) {
 func TestExplorerOpenRequestMessage(t *testing.T) {
 	s, coll := newExplorer(t)
 	reqNode := addNode(t, s, coll, nil, "call", store.NodeTypeRequest)
+	s.tree.expandAll()
 
 	s.Update(keyMsg("j")) // request
 	_, cmd := s.Update(keyMsg("enter"))

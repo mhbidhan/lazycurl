@@ -56,6 +56,7 @@ type BackToHomeMsg struct{}
 // ExplorerScreen is a full-screen tree browser for one collection.
 type ExplorerScreen struct {
 	store       store.Store
+	persist     store.Store
 	collection  store.Collection
 	environment *store.Environment
 	width       int
@@ -68,9 +69,11 @@ type ExplorerScreen struct {
 
 	showHelp bool
 
-	state   explorerState
-	err     error
-	message string
+	state       explorerState
+	err         error
+	message     string
+	commandMode bool
+	command     string
 
 	// marked is the id of the node waiting for p; markMode says whether p
 	// moves it or copies it. markNone means nothing is marked.
@@ -91,6 +94,7 @@ func NewExplorerScreen(store store.Store, coll store.Collection, w, h int) *Expl
 	keys := keybind.NewExplorerKeys()
 	s := &ExplorerScreen{
 		store:      store,
+		persist:    store,
 		collection: coll,
 		keybind:    keys,
 		tree:       newExplorerTree(max(w, 1), max(h, 1)),
@@ -125,7 +129,7 @@ func (s *ExplorerScreen) SetSize(w, h int) {
 
 // FocusNode moves the tree cursor to the node with the given id.
 func (s *ExplorerScreen) FocusNode(id uint) {
-	s.tree.selectID(id)
+	s.tree.revealID(id)
 }
 
 // SetShowHelp controls whether the explorer renders its own help line.
@@ -134,6 +138,9 @@ func (s *ExplorerScreen) SetShowHelp(show bool) {
 }
 
 // SetEnvironment updates the active environment shown in the explorer footer.
+// SetPersistStore sets the persistent store used for collection imports.
+func (s *ExplorerScreen) SetPersistStore(st store.Store) { s.persist = st }
+
 func (s *ExplorerScreen) SetEnvironment(env *store.Environment) {
 	s.environment = env
 	s.collection.ActiveEnvironmentID = nil
@@ -215,6 +222,12 @@ func (s *ExplorerScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, nil
 	}
 
+	if ev, ok := msg.(commandStatusMsg); ok {
+		s.message = ev.Text
+		s.err = nil
+		return s, nil
+	}
+
 	// A state with its own prompt or popup owns every message until it ends.
 	// Its handler forwards the ones it does not understand, so routing through
 	// a global pm.IsOpen() check here would swallow the NamePromptEvent and
@@ -226,6 +239,52 @@ func (s *ExplorerScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, s.updateDelete(msg)
 	case stateSearch:
 		return s, s.updateSearch(msg)
+	}
+
+	if s.commandMode {
+		if keyMsg, isKey := msg.(tea.KeyMsg); isKey {
+			switch {
+			case keyMsg.Type == tea.KeyEsc || keyMsg.Type == tea.KeyCtrlC:
+				s.commandMode = false
+				s.command = ""
+				return s, nil
+			case keyMsg.Type == tea.KeyBackspace:
+				if len(s.command) > 0 {
+					s.command = s.command[:len(s.command)-1]
+				}
+				return s, nil
+			case keybind.IsEnter(keyMsg):
+				cmdLine := s.command
+				s.commandMode = false
+				s.command = ""
+				name, _, _ := parseFileCommand(cmdLine)
+				switch name {
+				case "import":
+					return s, runImportCommand(s.persist, cmdLine)
+				case "export":
+					msg, err := runExportCommand(s.store, &s.collection, cmdLine)
+					if err != nil {
+						if err.Error() == "unknown command" {
+							s.message = "Unknown command"
+						} else if err.Error() == "No collection is open" {
+							s.message = "No collection is open"
+						} else {
+							s.message = "Export failed: " + err.Error()
+						}
+						return s, nil
+					}
+					s.message = msg
+					return s, nil
+				default:
+					s.message = "Unknown command"
+					return s, nil
+				}
+			case len(keyMsg.Runes) > 0:
+				s.command += string(keyMsg.Runes)
+				return s, nil
+			}
+		}
+		return s, nil
 	}
 
 	keyMsg, isKey := msg.(tea.KeyMsg)
@@ -251,6 +310,11 @@ func (s *ExplorerScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // no prompt owns the keyboard.
 func (s *ExplorerScreen) updateTreeKeys(msg tea.KeyMsg) tea.Cmd {
 	kb := s.keybind
+	if msg.String() == ":" {
+		s.commandMode = true
+		s.command = ""
+		return nil
+	}
 	switch {
 	case key.Matches(msg, kb.CursorDown):
 		s.tree.move(1)
@@ -260,6 +324,10 @@ func (s *ExplorerScreen) updateTreeKeys(msg tea.KeyMsg) tea.Cmd {
 		s.tree.setExpanded(false)
 	case key.Matches(msg, kb.Expand):
 		s.tree.setExpanded(true)
+	case key.Matches(msg, kb.ExpandAll):
+		s.tree.expandAll()
+	case key.Matches(msg, kb.CollapseAll):
+		s.tree.collapseAll()
 	case key.Matches(msg, kb.Toggle):
 		if row, ok := s.tree.current(); ok && row.Node.Type == store.NodeTypeRequest {
 			req := store.Request{}
@@ -344,7 +412,11 @@ func (s *ExplorerScreen) View() string {
 	if s.showHelp {
 		parts = append(parts, s.keybind.ShortHelp())
 	}
-	parts = append(parts, s.statusView())
+	if s.commandMode {
+		parts = append(parts, lipgloss.NewStyle().MaxWidth(s.width).Height(1).Render("[COMMAND] :"+s.command))
+	} else {
+		parts = append(parts, s.statusView())
+	}
 	content := lipgloss.JoinVertical(lipgloss.Top, parts...)
 	return fillScreen(s.width, s.height, content)
 }
@@ -361,4 +433,4 @@ func fillScreen(w, h int, content string) string {
 }
 
 // AllowsGlobalKeys reports whether a root-level key may open.
-func (s *ExplorerScreen) AllowsGlobalKeys() bool { return !s.pm.IsOpen() && s.state == stateTree }
+func (s *ExplorerScreen) AllowsGlobalKeys() bool { return !s.pm.IsOpen() && s.state == stateTree && !s.commandMode }

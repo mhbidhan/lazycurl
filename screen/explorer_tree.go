@@ -47,7 +47,7 @@ func newExplorerTree(w, h int) *explorerTree {
 	vp.MouseWheelEnabled = true
 	return &explorerTree{
 		vp:       vp,
-		expanded: map[uint]bool{0: true}, // the virtual collection root
+		expanded: map[uint]bool{0: true}, // virtual collection root starts expanded
 	}
 }
 
@@ -68,16 +68,20 @@ func (t *explorerTree) setRootName(name string) {
 }
 
 // load replaces the nodes while keeping expansion state where node IDs still
-// exist. New directories start expanded so opening a collection shows its tree.
+// exist. Directories default to collapsed.
 func (t *explorerTree) load(nodes []store.Node) {
 	t.nodes = nodes
+	// drop expansion state for nodes that no longer exist
+	keep := map[uint]bool{}
+	if t.expanded[0] && t.rootName != "" {
+		keep[0] = true
+	}
 	for _, n := range nodes {
-		if n.Type == store.NodeTypeDirectory {
-			if _, ok := t.expanded[n.ID]; !ok {
-				t.expanded[n.ID] = true
-			}
+		if n.Type == store.NodeTypeDirectory && t.expanded[n.ID] {
+			keep[n.ID] = true
 		}
 	}
+	t.expanded = keep
 	t.rebuild()
 }
 
@@ -304,6 +308,23 @@ func (t *explorerTree) setExpanded(expanded bool) {
 	} else {
 		t.expanded[row.Node.ID] = expanded
 	}
+	t.rebuild()
+}
+
+func (t *explorerTree) expandAll() {
+	if t.rootName != "" {
+		t.expanded[0] = true
+	}
+	for _, n := range t.nodes {
+		if n.Type == store.NodeTypeDirectory {
+			t.expanded[n.ID] = true
+		}
+	}
+	t.rebuild()
+}
+
+func (t *explorerTree) collapseAll() {
+	t.expanded = map[uint]bool{}
 	t.rebuild()
 }
 

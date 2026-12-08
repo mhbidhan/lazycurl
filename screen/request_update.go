@@ -34,6 +34,11 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, nil
 	}
 
+	if ev, ok := msg.(commandStatusMsg); ok {
+		s.message = ev.Text
+		s.syncChromes()
+		return s, nil
+	}
 	if _, ok := msg.(chrome.DismissPopup); ok {
 		// A popup inside the embedded explorer owns the message; do not let
 		// the request panel close only its own popup manager.
@@ -305,12 +310,8 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	// Mode priority: command > edit > normal.
 	if s.mode == modeCommand {
-		if key.Matches(keyMsg, s.keybind.Cancel) {
-			s.cancelInFlight()
-			return s, nil
-		}
 		switch {
-		case keyMsg.Type == tea.KeyEsc:
+		case keyMsg.Type == tea.KeyEsc || keyMsg.Type == tea.KeyCtrlC:
 			s.mode = modeNormal
 			s.command = ""
 			return s, nil
@@ -489,10 +490,13 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch {
 	case keyMsg.String() == ":":
-		if s.focus.RequestFocused() {
-			s.mode = modeCommand
-			s.command = ""
+		if s.focus.ExplorerFocused() && s.explorer.state != stateTree {
+			model, cmd := s.explorer.Update(msg)
+			s.explorer = model.(*ExplorerScreen)
+			return s, wrapCmd(cmd, s.convertBack)
 		}
+		s.mode = modeCommand
+		s.command = ""
 		return s, nil
 	case key.Matches(keyMsg, kb.Help):
 		if s.focus.RequestFocused() && s.focus.Section == SectionRequest && s.requestChrome.Tab() == int(TabScripts) {

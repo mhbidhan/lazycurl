@@ -11,6 +11,7 @@ type HomeKeys struct {
 	Keybind      key.Binding
 	Collections  key.Binding
 	QuickRequest key.Binding
+	Command      key.Binding
 	Quit         key.Binding
 }
 
@@ -30,6 +31,10 @@ func NewHomeKeys() *HomeKeys {
 			key.WithKeys("n"),
 			key.WithHelp("n", "quick request"),
 		),
+		Command: key.NewBinding(
+			key.WithKeys(":"),
+			key.WithHelp(":", "command"),
+		),
 		Quit: key.NewBinding(
 			key.WithKeys("q", "ctrl+c"),
 			key.WithHelp("q/ctrl+c", "quit"),
@@ -39,15 +44,16 @@ func NewHomeKeys() *HomeKeys {
 
 // ShortHelp renders the bindings shown on the home screen itself.
 func (k *HomeKeys) ShortHelp() string {
-	return k.helpModel.ShortHelpView([]key.Binding{k.Keybind, k.QuickRequest, k.Quit, GlobalImport})
+	return k.helpModel.ShortHelpView([]key.Binding{k.Keybind, k.QuickRequest, k.Command, k.Quit, GlobalImport})
 }
 
 // GetKeybinds lists every home binding for the keybinds popup.
 func (k *HomeKeys) GetKeybinds() []KeyInfo {
-	return []KeyInfo{
+return []KeyInfo{
 		{Key: "?", Help: "keybinds"},
 		{Key: "c", Help: "collections"},
 		{Key: "n", Help: "quick request"},
+		{Key: ":", Help: "command (import/export)"},
 		{Key: "q/ctrl+c", Help: "quit"},
 		{Key: "I", Help: "import curl"},
 	}

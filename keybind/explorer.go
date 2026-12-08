@@ -14,6 +14,8 @@ type ExplorerKeys struct {
 	Collapse     key.Binding
 	Expand       key.Binding
 	Toggle       key.Binding
+	ExpandAll    key.Binding
+	CollapseAll  key.Binding
 	Top          key.Binding
 	Bottom       key.Binding
 	Search       key.Binding
@@ -29,6 +31,7 @@ type ExplorerKeys struct {
 	Environments key.Binding
 	MoveDown     key.Binding
 	MoveUp       key.Binding
+	Command      key.Binding
 	Help         key.Binding
 	Back         key.Binding
 }
@@ -57,6 +60,14 @@ func NewExplorerKeys() *ExplorerKeys {
 		Toggle: key.NewBinding(
 			key.WithKeys("enter", "ctrl+j"),
 			key.WithHelp("enter", "toggle directory"),
+		),
+		ExpandAll: key.NewBinding(
+			key.WithKeys("=", "+"),
+			key.WithHelp("=", "expand all"),
+		),
+		CollapseAll: key.NewBinding(
+			key.WithKeys("-", "_"),
+			key.WithHelp("-", "collapse all"),
 		),
 		Top: key.NewBinding(
 			key.WithKeys("g"),
@@ -118,6 +129,10 @@ func NewExplorerKeys() *ExplorerKeys {
 			key.WithKeys("K"),
 			key.WithHelp("K", "move up"),
 		),
+		Command: key.NewBinding(
+			key.WithKeys(":"),
+			key.WithHelp(":", "command"),
+		),
 		Help: key.NewBinding(
 			key.WithKeys("?"),
 			key.WithHelp("?", "keybinds"),
@@ -132,7 +147,7 @@ func NewExplorerKeys() *ExplorerKeys {
 // ShortHelp renders the hint line on the explorer screen.
 func (k *ExplorerKeys) ShortHelp() string {
 	return k.helpModel.ShortHelpView([]key.Binding{
-		k.CursorDown, k.CursorUp, k.Toggle, k.AddChild, k.Cut, k.Copy, k.Paste, k.Environments, k.Help, k.Back, GlobalImport,
+		k.CursorDown, k.CursorUp, k.Toggle, k.AddChild, k.Cut, k.Copy, k.Paste, k.Environments, k.Command, k.Help, k.Back, GlobalImport,
 	})
 }
 
@@ -144,6 +159,8 @@ func (k *ExplorerKeys) GetKeybinds() []KeyInfo {
 		{Key: "h/left", Help: "collapse directory"},
 		{Key: "l/right", Help: "expand directory"},
 		{Key: "enter", Help: "toggle directory"},
+		{Key: "=", Help: "expand all directories"},
+		{Key: "-", Help: "collapse all directories"},
 		{Key: "g", Help: "jump to top"},
 		{Key: "G", Help: "jump to bottom"},
 		{Key: "/", Help: "filter nodes"},
@@ -157,6 +174,7 @@ func (k *ExplorerKeys) GetKeybinds() []KeyInfo {
 		{Key: "e", Help: "environments"},
 		{Key: "J", Help: "move node down"},
 		{Key: "K", Help: "move node up"},
+		{Key: ":", Help: "command (import/export)"},
 		{Key: "?", Help: "keybinds"},
 		{Key: "esc/q", Help: "back to home"},
 		{Key: "I", Help: "import curl"},

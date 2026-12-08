@@ -122,7 +122,14 @@ func (r *Root) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			r.explorer = m.Explorer
 		} else {
 			r.explorer = NewExplorerScreen(r.storeForCollection(m.Collection), m.Collection, r.width, r.height)
+			r.explorer.SetPersistStore(r.persist)
 		}
+		r.explorer.SetShowHelp(true)
+		r.current = r.explorer
+		return r, nil
+	case OpenImportedCollectionMsg:
+		r.explorer = NewExplorerScreen(r.persist, m.Collection, r.width, r.height)
+		r.explorer.message = m.Summary
 		r.current = r.explorer
 		return r, nil
 	case QuickRequestMsg:
@@ -158,8 +165,20 @@ func (r *Root) storeForCollection(coll store.Collection) store.Store {
 }
 
 func (r *Root) openRequest(st store.Store, coll store.Collection, node store.Node, req store.Request) {
-	r.request = NewRequestScreen(st, coll, node, r.width, r.height)
+	ex := r.existingExplorerFor(coll)
+	r.request = NewRequestScreenWithExplorer(st, coll, node, r.width, r.height, ex)
+	r.request.SetPersistStore(r.persist)
 	r.current = r.request
+}
+
+func (r *Root) existingExplorerFor(coll store.Collection) *ExplorerScreen {
+	if r.current == r.request && r.request != nil && r.request.explorer != nil && r.request.collection.ID == coll.ID {
+		return r.request.explorer
+	}
+	if r.explorer != nil && r.explorer.collection.ID == coll.ID {
+		return r.explorer
+	}
+	return nil
 }
 
 func (r *Root) openQuickRequest() tea.Cmd {

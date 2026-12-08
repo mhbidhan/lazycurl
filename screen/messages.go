@@ -13,6 +13,12 @@ type BackToExplorerMsg struct {
 	Explorer   *ExplorerScreen
 }
 
+// OpenImportedCollectionMsg asks Root to open a newly imported collection.
+type OpenImportedCollectionMsg struct {
+	Collection store.Collection
+	Summary    string
+}
+
 // ExecutionResponse stores an in-memory HTTP response.
 type ExecutionResponse struct {
 	StatusCode int
