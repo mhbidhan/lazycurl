@@ -17,8 +17,14 @@ func TestHomeKeys(t *testing.T) {
 	if !key.Matches(runeKey("?"), k.Keybind) {
 		t.Error("? should open keybinds")
 	}
-	if !key.Matches(runeKey("c"), k.Collections) {
-		t.Error("c should open collections")
+	if !key.Matches(runeKey("C"), k.Collections) {
+		t.Error("C should open collections")
+	}
+	if key.Matches(runeKey("c"), k.Collections) {
+		t.Error("c should not open collections")
+	}
+	if !key.Matches(runeKey("T"), k.TempCollection) {
+		t.Error("T should open temp collection")
 	}
 	if !key.Matches(runeKey(":"), k.Command) {
 		t.Error(": should open command mode")
@@ -28,10 +34,10 @@ func TestHomeKeys(t *testing.T) {
 	}
 
 	help := k.ShortHelp()
-	if !strings.Contains(help, "keybinds") || !strings.Contains(help, "quit") {
+	if !strings.Contains(help, "keybinds") || !strings.Contains(help, "quit") || !strings.Contains(help, "collections") {
 		t.Fatalf("short help = %q", help)
 	}
-	if len(k.GetKeybinds()) != 6 {
+	if len(k.GetKeybinds()) != 7 {
 		t.Fatalf("keybinds = %+v", k.GetKeybinds())
 	}
 }
@@ -119,6 +125,7 @@ func TestExplorerKeys(t *testing.T) {
 		{runeKey("J"), k.MoveDown},
 		{runeKey("K"), k.MoveUp},
 		{runeKey(":"), k.Command},
+		{runeKey("C"), k.Collections},
 		{runeKey("?"), k.Help},
 		{runeKey("q"), k.Back},
 		{tea.KeyMsg{Type: tea.KeyDown}, k.CursorDown},
@@ -131,6 +138,12 @@ func TestExplorerKeys(t *testing.T) {
 	if key.Matches(runeKey("m"), k.Cut) || key.Matches(runeKey("m"), k.Copy) {
 		t.Error("m should no longer mark a node")
 	}
+	if !key.Matches(runeKey("C"), k.Collections) {
+		t.Error("C should open collections")
+	}
+	if key.Matches(runeKey("c"), k.Collections) {
+		t.Error("c should not open collections")
+	}
 
 	help := k.ShortHelp()
 	for _, want := range []string{"cursor down", "toggle", "add request", "mark to move", "mark to copy", "back to home"} {
@@ -138,8 +151,8 @@ func TestExplorerKeys(t *testing.T) {
 			t.Errorf("short help %q missing %q", help, want)
 		}
 	}
-	if got := len(k.GetKeybinds()); got != 24 {
-		t.Fatalf("keybinds = %d, want 24", got)
+	if got := len(k.GetKeybinds()); got != 25 {
+		t.Fatalf("keybinds = %d, want 25", got)
 	}
 }
 

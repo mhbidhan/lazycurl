@@ -52,7 +52,7 @@ func TestHomeScreenRouting(t *testing.T) {
 		t.Fatalf("home screen not restored:\n%s", s.View())
 	}
 
-	s.Update(keyMsg("c"))
+	s.Update(keyMsg("C"))
 	if !strings.Contains(s.View(), "Collections") {
 		t.Fatalf("collections popup not shown:\n%s", s.View())
 	}
@@ -76,7 +76,7 @@ func TestHomeScreenRouting(t *testing.T) {
 
 func TestHomeScreenIgnoresGlobalKeysUnderPopup(t *testing.T) {
 	s := NewHomeScreen(store.NewDBStore(testDB(t)), 80, 24)
-	s.Update(keyMsg("c"))
+	s.Update(keyMsg("C"))
 
 	// q belongs to the home screen; while a popup is open it must not quit.
 	_, cmd := s.Update(keyMsg("q"))

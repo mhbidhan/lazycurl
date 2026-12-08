@@ -43,6 +43,12 @@ const footerRows = 2
 // flow: collections_list.go for the list widget itself, then
 // collections_search.go, collections_create.go, collections_delete.go and
 // collections_rename.go.
+// CollectionPickedMsg is emitted when a picker-mode collections popup selects
+// a collection.
+type CollectionPickedMsg struct {
+	Collection store.Collection
+}
+
 type CollectionsPopup struct {
 	store   store.Store
 	keybind *keybind.CollectionKeys
@@ -53,9 +59,10 @@ type CollectionsPopup struct {
 	// gives up to the search field.
 	width, height int
 
-	state collectionsState
-	list  *collectionList
-	input textinput.Model
+	state  collectionsState
+	list   *collectionList
+	input  textinput.Model
+	picker bool
 
 	// target is the collection a flow is asking about: the one pending
 	// deletion, or the one being renamed. It is held here because the answer
@@ -88,6 +95,21 @@ func NewCollectionsPopup(store store.Store, w, h int) *CollectionsPopup {
 	c.err = c.reload()
 
 	return c
+}
+
+// NewCollectionPicker builds a collection picker that emits CollectionPickedMsg.
+func NewCollectionPicker(store store.Store, w, h int) *CollectionsPopup {
+	c := NewCollectionsPopup(store, w, h)
+	c.picker = true
+	c.list.title = "Save request to"
+	return c
+}
+
+// SetStore changes the backing store and reloads the list.
+func (c *CollectionsPopup) SetStore(store store.Store) {
+	c.store = store
+	c.err = c.reload()
+	c.list.syncView()
 }
 
 // reload re-reads the rows from the store and redraws. Every flow that changes
@@ -182,13 +204,22 @@ func (c *CollectionsPopup) updateList(msg tea.Msg) tea.Cmd {
 		c.openSearch()
 		return textinput.Blink
 	case key.Matches(keyMsg, c.keybind.Delete):
+		if c.picker {
+			return nil
+		}
 		c.askDelete()
 		return nil
 	case key.Matches(keyMsg, c.keybind.Edit):
+		if c.picker {
+			return nil
+		}
 		c.askRename()
 		return nil
 	case key.Matches(keyMsg, c.keybind.Open):
 		if coll, ok := c.list.current(); ok {
+			if c.picker {
+				return func() tea.Msg { return CollectionPickedMsg{Collection: coll} }
+			}
 			return func() tea.Msg { return OpenCollectionMsg{Collection: coll} }
 		}
 		return nil

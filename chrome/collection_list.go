@@ -43,7 +43,8 @@ type collectionList struct {
 	// gap is whether there is room for the blank line under the title. It is
 	// decided by SetSize, not by view, so the height a list reports does not
 	// depend on what is being drawn.
-	gap bool
+	gap   bool
+	title string
 }
 
 func newCollectionList(w, h int) *collectionList {
@@ -53,6 +54,7 @@ func newCollectionList(w, h int) *collectionList {
 	l := &collectionList{
 		vp:       vp,
 		filtered: []store.Collection{},
+		title:    "Collections",
 	}
 	// Through SetSize, so the reserved title rows and the gap are decided the
 	// same way here as on every later resize.
@@ -181,10 +183,14 @@ func (l *collectionList) syncView() {
 // header is the title line. It is drawn by view rather than fed to the viewport
 // so that scrolling the rows cannot scroll it away.
 func (l *collectionList) header() string {
+	title := l.title
+	if strings.TrimSpace(title) == "" {
+		title = "Collections"
+	}
 	return lipgloss.NewStyle().
 		Foreground(lipgloss.Color(theme.Heading)).
 		Align(lipgloss.Center, lipgloss.Center).
-		Render("Collections")
+		Render(title)
 }
 
 // renderRows is the viewport content: the rows and nothing else.

@@ -113,6 +113,9 @@ func (r *Root) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			st = r.storeForCollection(m.Collection)
 		}
 		r.openRequest(st, m.Collection, m.Node, m.Request)
+		if m.Message != "" && r.request != nil {
+			r.request.message = m.Message
+		}
 		return r, nil
 	case BackToHomeMsg:
 		r.current = r.home
@@ -121,8 +124,10 @@ func (r *Root) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.Explorer != nil {
 			r.explorer = m.Explorer
 		} else {
-			r.explorer = NewExplorerScreen(r.storeForCollection(m.Collection), m.Collection, r.width, r.height)
+			st := r.storeForCollection(m.Collection)
+			r.explorer = NewExplorerScreen(st, m.Collection, r.width, r.height)
 			r.explorer.SetPersistStore(r.persist)
+			r.explorer.SetTemporary(r.temp != nil && st == r.temp)
 		}
 		r.explorer.SetShowHelp(true)
 		r.current = r.explorer
@@ -134,6 +139,20 @@ func (r *Root) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return r, nil
 	case QuickRequestMsg:
 		return r, r.openQuickRequest()
+	case OpenTempCollectionMsg:
+		coll, err := r.ensureTempCollection()
+		if err != nil {
+			return r, func() tea.Msg { return chrome.OperationError{Err: err} }
+		}
+		r.explorer = NewExplorerScreen(r.temp, coll, r.width, r.height)
+		r.explorer.SetPersistStore(r.persist)
+		r.explorer.SetTemporary(true)
+		nodes, _ := r.temp.GetNodes(coll.ID)
+		if len(nodes) == 0 {
+			r.explorer.message = "No temporary requests yet"
+		}
+		r.current = r.explorer
+		return r, nil
 	case chrome.CurlImportedMsg:
 		return r, r.openCurlImported(m.Request)
 	}
@@ -168,6 +187,11 @@ func (r *Root) openRequest(st store.Store, coll store.Collection, node store.Nod
 	ex := r.existingExplorerFor(coll)
 	r.request = NewRequestScreenWithExplorer(st, coll, node, r.width, r.height, ex)
 	r.request.SetPersistStore(r.persist)
+	temp := st == r.temp && r.temp != nil
+	r.request.SetTemporary(temp)
+	if temp {
+		r.request.explorer.SetTemporary(true)
+	}
 	r.current = r.request
 }
 

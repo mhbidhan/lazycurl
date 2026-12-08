@@ -25,6 +25,13 @@ const (
 
 // RequestScreen hosts the explorer pane and request panel side by side. It owns
 // coordination and state; the four chromes own their own layout and rendering.
+type pendingSave struct {
+	Name       string
+	Request    store.Request
+	SourceNode uint
+	Source     store.Store
+}
+
 type RequestScreen struct {
 	store       store.Store
 	persist     store.Store
@@ -32,6 +39,8 @@ type RequestScreen struct {
 	environment *store.Environment
 	node        store.Node
 	request     store.Request
+	temporary   bool
+	pendingSave *pendingSave
 
 	width  int
 	height int
@@ -114,6 +123,7 @@ func NewRequestScreenWithExplorer(storeImpl store.Store, coll store.Collection, 
 	pm.Register(requestNamePopup, namePrompt)
 	pm.Register(requestScriptHelpPopup, chrome.NewScriptHelpPopup(50, 16))
 	pm.Register(chrome.PopupCollections, chrome.NewCollectionsPopup(storeImpl, 30, 8))
+	pm.Register(chrome.PopupSaveCollection, chrome.NewCollectionPicker(storeImpl, 30, 8))
 
 	s := &RequestScreen{
 		store:          storeImpl,
@@ -151,6 +161,21 @@ func (s *RequestScreen) SetPersistStore(st store.Store) {
 	s.persist = st
 	if s.explorer != nil {
 		s.explorer.SetPersistStore(st)
+	}
+	for _, id := range []chrome.PopupID{chrome.PopupCollections, chrome.PopupSaveCollection} {
+		if p, ok := s.pm.Model(id); ok {
+			if c, ok := p.(*chrome.CollectionsPopup); ok {
+				c.SetStore(st)
+			}
+		}
+	}
+}
+
+// SetTemporary marks this request workspace as operating on the session temp store.
+func (s *RequestScreen) SetTemporary(v bool) {
+	s.temporary = v
+	if s.explorer != nil {
+		s.explorer.SetTemporary(v)
 	}
 }
 

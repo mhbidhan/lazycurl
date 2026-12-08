@@ -32,6 +32,7 @@ type ExplorerKeys struct {
 	MoveDown     key.Binding
 	MoveUp       key.Binding
 	Command      key.Binding
+	Collections  key.Binding
 	Help         key.Binding
 	Back         key.Binding
 }
@@ -133,6 +134,10 @@ func NewExplorerKeys() *ExplorerKeys {
 			key.WithKeys(":"),
 			key.WithHelp(":", "command"),
 		),
+		Collections: key.NewBinding(
+			key.WithKeys("C"),
+			key.WithHelp("C", "collections"),
+		),
 		Help: key.NewBinding(
 			key.WithKeys("?"),
 			key.WithHelp("?", "keybinds"),
@@ -147,7 +152,7 @@ func NewExplorerKeys() *ExplorerKeys {
 // ShortHelp renders the hint line on the explorer screen.
 func (k *ExplorerKeys) ShortHelp() string {
 	return k.helpModel.ShortHelpView([]key.Binding{
-		k.CursorDown, k.CursorUp, k.Toggle, k.AddChild, k.Cut, k.Copy, k.Paste, k.Environments, k.Command, k.Help, k.Back, GlobalImport,
+		k.CursorDown, k.CursorUp, k.Toggle, k.AddChild, k.Cut, k.Copy, k.Paste, k.Environments, k.Command, k.Collections, k.Help, k.Back, GlobalImport,
 	})
 }
 
@@ -175,6 +180,7 @@ func (k *ExplorerKeys) GetKeybinds() []KeyInfo {
 		{Key: "J", Help: "move node down"},
 		{Key: "K", Help: "move node up"},
 		{Key: ":", Help: "command (import/export)"},
+		{Key: "C", Help: "collections"},
 		{Key: "?", Help: "keybinds"},
 		{Key: "esc/q", Help: "back to home"},
 		{Key: "I", Help: "import curl"},

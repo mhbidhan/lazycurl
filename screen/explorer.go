@@ -61,6 +61,7 @@ type ExplorerScreen struct {
 	environment *store.Environment
 	width       int
 	height      int
+	temporary   bool
 
 	keybind *keybind.ExplorerKeys
 	tree    *explorerTree
@@ -74,6 +75,7 @@ type ExplorerScreen struct {
 	message     string
 	commandMode bool
 	command     string
+	pendingSave *pendingSave
 
 	// marked is the id of the node waiting for p; markMode says whether p
 	// moves it or copies it. markNone means nothing is marked.
@@ -108,6 +110,8 @@ func NewExplorerScreen(store store.Store, coll store.Collection, w, h int) *Expl
 	s.pm.Register(explorerHelpPopup, chrome.NewHelpPopup(keys.GetKeybinds(), 30, 12))
 	s.pm.Register(explorerNamePopup, chrome.NewNamePromptPopup("Name: ", ""))
 	s.pm.Register(explorerEnvironmentPopup, chrome.NewEnvironmentPopup(store, coll, 40, 12))
+	s.pm.Register(chrome.PopupCollections, chrome.NewCollectionsPopup(store, 40, 12))
+	s.pm.Register(chrome.PopupSaveCollection, chrome.NewCollectionPicker(store, 40, 12))
 	s.environment = coll.ActiveEnvironment
 
 	s.SetSize(w, h)
@@ -117,6 +121,25 @@ func NewExplorerScreen(store store.Store, coll store.Collection, w, h int) *Expl
 
 // SetSize sizes the tree against the whole screen, reserving rows for the
 // title, the filter, the help line and the status line.
+func (s *ExplorerScreen) selectedPendingSave() (*pendingSave, string) {
+	row, ok := s.tree.current()
+	if !ok || row.Virtual || row.Node.Type != store.NodeTypeRequest {
+		return nil, "Select a request"
+	}
+	if row.Node.RequestID == nil {
+		return nil, "Select a request"
+	}
+	req, err := s.store.GetRequest(*row.Node.RequestID)
+	if err != nil || req == nil {
+		msg := "request not found"
+		if err != nil {
+			msg = err.Error()
+		}
+		return nil, "Save failed: " + msg
+	}
+	return &pendingSave{Name: row.Node.Name, Request: *req, SourceNode: row.Node.ID, Source: s.store}, ""
+}
+
 func (s *ExplorerScreen) SetSize(w, h int) {
 	s.width, s.height = max(w, 1), max(h, 1)
 	treeH := max(s.height-explorerHeaderRows-explorerSearchRows-explorerEnvRows-explorerFooterRows, 1)
@@ -139,7 +162,19 @@ func (s *ExplorerScreen) SetShowHelp(show bool) {
 
 // SetEnvironment updates the active environment shown in the explorer footer.
 // SetPersistStore sets the persistent store used for collection imports.
-func (s *ExplorerScreen) SetPersistStore(st store.Store) { s.persist = st }
+func (s *ExplorerScreen) SetPersistStore(st store.Store) {
+	s.persist = st
+	for _, id := range []chrome.PopupID{chrome.PopupCollections, chrome.PopupSaveCollection} {
+		if p, ok := s.pm.Model(id); ok {
+			if c, ok := p.(*chrome.CollectionsPopup); ok {
+				c.SetStore(st)
+			}
+		}
+	}
+}
+
+// SetTemporary marks this explorer as operating on the session temp store.
+func (s *ExplorerScreen) SetTemporary(v bool) { s.temporary = v }
 
 func (s *ExplorerScreen) SetEnvironment(env *store.Environment) {
 	s.environment = env
@@ -212,8 +247,47 @@ func (s *ExplorerScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return s, nil
 	}
+	if ev, ok := msg.(chrome.CollectionPickedMsg); ok {
+		if id, _ := s.pm.Active(); id == chrome.PopupSaveCollection {
+			s.pm.Close(chrome.PopupSaveCollection)
+		}
+		ps := s.pendingSave
+		s.pendingSave = nil
+		if ps == nil {
+			s.message = "Select a request"
+			return s, nil
+		}
+		node, err := s.persist.SaveRequestCopy(ev.Collection.ID, ps.Name, &ps.Request)
+		if err != nil {
+			s.message = "Save failed: " + err.Error()
+			return s, nil
+		}
+		warning := ""
+		if err := ps.Source.DeleteNode(ps.SourceNode); err != nil {
+			warning = "Saved, but failed to remove temp request: " + err.Error()
+		}
+		savedReq, err := s.persist.GetRequest(*node.RequestID)
+		if err != nil || savedReq == nil {
+			if err != nil {
+				s.message = "Save failed: " + err.Error()
+			} else {
+				s.message = "Save failed: request not found"
+			}
+			return s, nil
+		}
+		msgText := "Saved to " + ev.Collection.Name
+		if warning != "" {
+			msgText = warning
+		}
+		return s, func() tea.Msg {
+			return chrome.OpenRequestMsg{Collection: ev.Collection, Node: node, Request: *savedReq, Store: s.persist, Message: msgText}
+		}
+	}
 	if _, ok := msg.(chrome.DismissPopup); ok {
 		if id, _ := s.pm.Active(); id != "" {
+			if id == chrome.PopupSaveCollection {
+				s.pendingSave = nil
+			}
 			s.pm.Close(id)
 			if s.state != stateSearch {
 				s.state = stateTree
@@ -259,6 +333,19 @@ func (s *ExplorerScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				s.command = ""
 				name, _, _ := parseFileCommand(cmdLine)
 				switch name {
+				case "w", ":w":
+					if !s.temporary {
+						s.message = "Request is already saved"
+						return s, nil
+					}
+					ps, msg := s.selectedPendingSave()
+					if ps == nil {
+						s.message = msg
+						return s, nil
+					}
+					s.pendingSave = ps
+					s.pm.Open(chrome.PopupSaveCollection)
+					return s, nil
 				case "import":
 					return s, runImportCommand(s.persist, cmdLine)
 				case "export":
@@ -373,6 +460,9 @@ func (s *ExplorerScreen) updateTreeKeys(msg tea.KeyMsg) tea.Cmd {
 			}
 		}
 		s.pm.Open(explorerEnvironmentPopup)
+		return nil
+	case key.Matches(msg, kb.Collections):
+		s.pm.Open(chrome.PopupCollections)
 		return nil
 	case key.Matches(msg, kb.Back):
 		return func() tea.Msg { return BackToHomeMsg{} }

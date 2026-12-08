@@ -16,7 +16,10 @@ navigation. The product goal, coding guidelines and guardrails are in
   rename, delete, mark to move or copy, paste and reorder nodes. Directories may
   contain other nodes; requests are leaves.
 - Quick requests: press `n` on home to create a session-only GET request in the
-  in-memory `tmp` collection.
+  in-memory `tmp` collection. Press `T` to reopen `tmp`. On a temp request, `:w`
+  opens a collection picker, saves the request to the selected collection root
+  (creating a unique name when needed), removes it from `tmp`, and opens the
+  saved request.
 - Curl: press `I` to import a curl command into a new temp request, or `X` in a
   request panel to export an editable request as one copyable curl line.
 - Collection import/export: `:import <path>` imports a Postman v2.1 JSON or
@@ -38,7 +41,8 @@ can be edited and saved, and requests can be executed against HTTP endpoints.
 | `?`                      | keybinds popup                                                 |
 | `n`                      | quick request in session-only `tmp`                            |
 | `I`                      | import curl into a temp request                                |
-| `c`                      | collections popup                                              |
+| `C`                      | collections popup                                              |
+| `T`                      | open session temp collection                                   |
 | `q` / `ctrl+c`           | quit (home screen only)                                        |
 | `j` / `down`, `k` / `up` | move the collection cursor                                     |
 | `/`                      | filter collections (`enter` keeps the filter, `esc` clears it) |
@@ -65,7 +69,8 @@ can be edited and saved, and requests can be executed against HTTP endpoints.
 | `p`                         | paste the marked node into or after the target   |
 | `J` / `K`                   | move the node down / up among its siblings       |
 | `e`                         | environments for the collection                  |
-| `:`                         | command line (`import`/`export`)                 |
+| `C`                         | collections popup                                |
+| `:`                         | command line (`import`/`export`, temp `:w` save) |
 | `?`                         | keybinds popup                                   |
 | `esc` / `q`                 | return to the home screen                        |
 

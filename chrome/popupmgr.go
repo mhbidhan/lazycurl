@@ -18,7 +18,8 @@ type PopupID string
 
 const (
 	PopupHelp        PopupID = "help"
-	PopupCollections PopupID = "collections"
+	PopupCollections   PopupID = "collections"
+	PopupSaveCollection PopupID = "save_collection"
 	PopupCurlImport  PopupID = "curl_import"
 )
 

@@ -138,6 +138,8 @@ func (s *HomeScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		case key.Matches(keyMsg, s.keybind.QuickRequest):
 			return s, func() tea.Msg { return QuickRequestMsg{} }
+		case key.Matches(keyMsg, s.keybind.TempCollection):
+			return s, func() tea.Msg { return OpenTempCollectionMsg{} }
 		case key.Matches(keyMsg, s.keybind.Quit):
 			return s, tea.Quit
 		}

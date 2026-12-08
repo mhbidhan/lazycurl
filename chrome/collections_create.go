@@ -25,8 +25,10 @@ func (c *CollectionsPopup) updateCreate(msg tea.Msg) tea.Cmd {
 	}
 
 	var err error
+	var created *store.Collection
 	if name := strings.TrimSpace(ev.Value); !ev.Cancel && name != "" {
-		err = c.store.SaveCollection(store.NewCollection(name))
+		created = store.NewCollection(name)
+		err = c.store.SaveCollection(created)
 	}
 	err = errors.Join(err, c.reload())
 
@@ -34,5 +36,9 @@ func (c *CollectionsPopup) updateCreate(msg tea.Msg) tea.Cmd {
 	c.pm.Close(newCollectionPopup)
 	c.list.syncView()
 
+	if err == nil && c.picker && created != nil && created.ID != 0 {
+		coll := *created
+		return func() tea.Msg { return CollectionPickedMsg{Collection: coll} }
+	}
 	return c.report(err)
 }

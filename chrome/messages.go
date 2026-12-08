@@ -15,6 +15,7 @@ type OpenRequestMsg struct {
 	Node       store.Node
 	Request    store.Request
 	Store      store.Store
+	Message    string
 }
 
 // MethodSelectedMsg is emitted by the method picker when a method is chosen.

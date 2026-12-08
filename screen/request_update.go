@@ -39,6 +39,45 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.syncChromes()
 		return s, nil
 	}
+	if ev, ok := msg.(chrome.CollectionPickedMsg); ok {
+		if s.focus.ExplorerFocused() && s.explorer.pm.IsOpen() {
+			return s, s.updateEmbeddedExplorer(msg)
+		}
+		if id, _ := s.pm.Active(); id == chrome.PopupSaveCollection {
+			s.pm.Close(chrome.PopupSaveCollection)
+		}
+		ps := s.pendingSave
+		s.pendingSave = nil
+		if ps == nil {
+			s.message = "Select a request"
+			return s, nil
+		}
+		node, err := s.persist.SaveRequestCopy(ev.Collection.ID, ps.Name, &ps.Request)
+		if err != nil {
+			s.message = "Save failed: " + err.Error()
+			return s, nil
+		}
+		warning := ""
+		if err := ps.Source.DeleteNode(ps.SourceNode); err != nil {
+			warning = "Saved, but failed to remove temp request: " + err.Error()
+		}
+		savedReq, err := s.persist.GetRequest(*node.RequestID)
+		if err != nil || savedReq == nil {
+			if err != nil {
+				s.message = "Save failed: " + err.Error()
+			} else {
+				s.message = "Save failed: request not found"
+			}
+			return s, nil
+		}
+		msgText := "Saved to " + ev.Collection.Name
+		if warning != "" {
+			msgText = warning
+		}
+		return s, func() tea.Msg {
+			return chrome.OpenRequestMsg{Collection: ev.Collection, Node: node, Request: *savedReq, Store: s.persist, Message: msgText}
+		}
+	}
 	if _, ok := msg.(chrome.DismissPopup); ok {
 		// A popup inside the embedded explorer owns the message; do not let
 		// the request panel close only its own popup manager.
@@ -46,6 +85,9 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, s.updateEmbeddedExplorer(msg)
 		}
 		if id, _ := s.pm.Active(); id != "" {
+			if id == chrome.PopupSaveCollection {
+				s.pendingSave = nil
+			}
 			s.pm.Close(id)
 		}
 		if s.focus.Active != NoActiveSection {
@@ -84,14 +126,17 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if ev, ok := msg.(chrome.NamePromptEvent); ok {
 		// NamePromptPopup reports back to its owner. When the owner is the
 		// embedded explorer, forward the event instead of consuming it as a
-		// request key/value edit; otherwise creating a node with enter and
-		// cancelling it with ctrl+c leave the nested prompt open.
+		// request key/value edit.
 		if s.focus.ExplorerFocused() && s.explorer.pm.IsOpen() {
 			return s, s.updateEmbeddedExplorer(msg)
 		}
-		if id, _ := s.pm.Active(); id == requestNamePopup {
-			s.pm.Close(requestNamePopup)
+		if id, _ := s.pm.Active(); id != requestNamePopup {
+			if s.pm.IsOpen() {
+				return s, s.pm.Update(msg)
+			}
+			return s, nil
 		}
+		s.pm.Close(requestNamePopup)
 		if ev.Cancel {
 			s.pendingKV = ""
 			s.syncChromes()

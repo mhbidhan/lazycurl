@@ -19,6 +19,9 @@ type OpenImportedCollectionMsg struct {
 	Summary    string
 }
 
+// OpenTempCollectionMsg asks Root to open the session temp collection.
+type OpenTempCollectionMsg struct{}
+
 // ExecutionResponse stores an in-memory HTTP response.
 type ExecutionResponse struct {
 	StatusCode int

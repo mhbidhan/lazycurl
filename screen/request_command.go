@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/mhbidhan/lazycurl/chrome"
+	"github.com/mhbidhan/lazycurl/store"
 )
 
 func (s *RequestScreen) executeCommand() tea.Cmd {
@@ -14,6 +16,16 @@ func (s *RequestScreen) executeCommand() tea.Cmd {
 	name, _, _ := parseFileCommand(cmdLine)
 	switch name {
 	case "w", ":w":
+		if s.temporary {
+			ps, msg := s.pendingSaveForWrite()
+			if ps == nil {
+				s.message = msg
+				return nil
+			}
+			s.pendingSave = ps
+			s.pm.Open(chrome.PopupSaveCollection)
+			return nil
+		}
 		req := s.effectiveRequest()
 		if err := s.store.SaveRequest(&req); err != nil {
 			s.message = "Error: " + err.Error()
@@ -51,4 +63,19 @@ func (s *RequestScreen) executeCommand() tea.Cmd {
 		s.message = "Unknown command"
 		return nil
 	}
+}
+
+func (s *RequestScreen) pendingSaveForWrite() (*pendingSave, string) {
+	if s.focus.ExplorerFocused() {
+		return s.explorer.selectedPendingSave()
+	}
+	if s.node.ID == 0 || s.node.Type != store.NodeTypeRequest {
+		return nil, "Select a request"
+	}
+	req := s.effectiveRequest()
+	name := s.node.Name
+	if strings.TrimSpace(name) == "" {
+		name = "New request"
+	}
+	return &pendingSave{Name: name, Request: req, SourceNode: s.node.ID, Source: s.store}, ""
 }
