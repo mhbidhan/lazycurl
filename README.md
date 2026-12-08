@@ -19,6 +19,9 @@ navigation. The product goal, coding guidelines and guardrails are in
   in-memory `tmp` collection.
 - Curl: press `I` to import a curl command into a new temp request, or `X` in a
   request panel to export an editable request as one copyable curl line.
+- Collection import/export: `:import <path>` imports a Postman v2.1 JSON or
+  Insomnia v5 YAML collection as a new collection; `:export <path>` exports the
+  current collection as Postman Collection v2.1 JSON.
 - Headers and params can be edited as JSON in `$EDITOR`; params/headers views
   are read-only.
 - Request scripts: per-request pre/post JavaScript scripts run with Node in a
@@ -52,6 +55,7 @@ can be edited and saved, and requests can be executed against HTTP endpoints.
 | `j` / `down`, `k` / `up`    | move the tree cursor                             |
 | `h` / `left`, `l` / `right` | collapse or expand a directory                   |
 | `enter`                     | toggle the selected directory                    |
+| `=` / `-`                   | expand / collapse all directories                |
 | `g` / `G`                   | jump to top / bottom                             |
 | `/`                         | fuzzy-filter nodes (`enter` keeps, `esc` clears) |
 | `a` / `A`                   | add a request / directory (one name prompt)      |
@@ -61,13 +65,15 @@ can be edited and saved, and requests can be executed against HTTP endpoints.
 | `p`                         | paste the marked node into or after the target   |
 | `J` / `K`                   | move the node down / up among its siblings       |
 | `e`                         | environments for the collection                  |
+| `:`                         | command line (`import`/`export`)                 |
 | `?`                         | keybinds popup                                   |
 | `esc` / `q`                 | return to the home screen                        |
 
 The tree starts with a virtual directory named after the collection. Its
 children are the collection's real root nodes; select it to add a request or
-directory to the root, or to paste into the root. It can be collapsed and
-expanded, but cannot be renamed, deleted, moved or copied.
+directory to the root, or to paste into the root. Directories start collapsed by
+default. It can be collapsed and expanded, but cannot be renamed, deleted, moved
+or copied.
 
 `a` creates a request from the name you type; ending the name with `/` creates a
 directory instead and the slash is not stored. `A` always creates a directory.
@@ -87,15 +93,15 @@ collection.
 
 Press `e` in the explorer to open the environment popup:
 
-| Key     | Action                                  |
-| ------- | --------------------------------------- |
-| `j`/`k` | move                                    |
+| Key     | Action                                    |
+| ------- | ----------------------------------------- |
+| `j`/`k` | move                                      |
 | `enter` | select environment or clear with `(none)` |
-| `a`     | create environment                      |
-| `r`     | rename environment                      |
-| `d`     | delete environment                      |
-| `e`     | edit variables in `$EDITOR` as JSON     |
-| `esc`   | close                                   |
+| `a`     | create environment                        |
+| `r`     | rename environment                        |
+| `d`     | delete environment                        |
+| `e`     | edit variables in `$EDITOR` as JSON       |
+| `esc`   | close                                     |
 
 Variables use `{{name}}` placeholders in URL, headers, params, and bodies.
 Values are resolved once at execution time; undefined variables block the
@@ -114,31 +120,32 @@ returns to 50/50 when unfocused. Very narrow top rows stack method above URL.
 Raw request bodies open in `$EDITOR`; params, headers, and form bodies use
 structured key/value tables.
 
-| Key               | Action                                         |
-| ----------------- | ---------------------------------------------- |
-| `tab` / `j`       | next section when inactive                     |
-| `shift+tab` / `k` | previous section when inactive                 |
-| `h` / `l`         | focus left / right section in request panel    |
-| `ctrl+h`          | focus explorer pane                            |
-| `ctrl+l`          | focus request panel                            |
-| `enter`           | activate section; press again to edit the body |
-| `esc`             | deactivate section (or clear request)          |
-| `q`               | back to home from any active request section   |
+| Key               | Action                                             |
+| ----------------- | -------------------------------------------------- |
+| `:`               | command line (`:w`, `:q`, `:import`, `:export`)    |
+| `tab` / `j`       | next section when inactive                         |
+| `shift+tab` / `k` | previous section when inactive                     |
+| `h` / `l`         | focus left / right section in request panel        |
+| `ctrl+h`          | focus explorer pane                                |
+| `ctrl+l`          | focus request panel                                |
+| `enter`           | activate section; press again to edit the body     |
+| `esc`             | deactivate section (or clear request)              |
+| `q`               | back to home from any active request section       |
 | `e`               | edit body / headers / params / script in `$EDITOR` |
-| `C`               | collections popup                              |
-| `X`               | export active request as curl                  |
-| `ctrl+c`          | cancel in-flight request; stay in request view |
-| `j` / `k`         | scroll the active section or move table rows   |
-| `g` / `G`         | jump to top/bottom of the active section       |
-| `ctrl+m`          | focus method; `enter` opens method picker      |
-| `I`               | import curl into a temp request                |
-| `4`               | focus response                                 |
-| `1` / `2` / `3`   | body / params / headers tab                    |
-| `5`               | scripts tab                                    |
-| `[` / `]`         | previous / next tab (pre/post on scripts)      |
-| `y`               | yank focused URL, body, or response            |
-| `ctrl+enter`      | execute the focused request                    |
-| `?`               | keybinds popup                                 |
+| `C`               | collections popup                                  |
+| `X`               | export active request as curl                      |
+| `ctrl+c`          | cancel in-flight request; stay in request view     |
+| `j` / `k`         | scroll the active section or move table rows       |
+| `g` / `G`         | jump to top/bottom of the active section           |
+| `ctrl+m`          | focus method; `enter` opens method picker          |
+| `I`               | import curl into a temp request                    |
+| `4`               | focus response                                     |
+| `1` / `2` / `3`   | body / params / headers tab                        |
+| `5`               | scripts tab                                        |
+| `[` / `]`         | previous / next tab (pre/post on scripts)          |
+| `y`               | yank focused URL, body, or response                |
+| `ctrl+enter`      | execute the focused request                        |
+| `?`               | keybinds popup                                     |
 
 ## Scripting
 
@@ -151,7 +158,8 @@ Scripts run synchronously with Node (`node` on PATH) in a restricted VM (5s
 timeout). Available API:
 
 - `lz.env.get/set/unset/all()` and `lz.env.name` access (writes persist to the
-  active environment only after a successful script; no active env makes writes fail)
+  active environment only after a successful script; no active env makes writes
+  fail)
 - `lz.req` (mutable in pre scripts; frozen snapshot in post scripts)
 - `lz.res` (mutable in post scripts)
 - `console.log/info/warn/error` and `lz.log()` (captured in Scripts output)
