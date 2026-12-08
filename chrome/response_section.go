@@ -1,6 +1,8 @@
 package chrome
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"sort"
 	"strings"
@@ -211,5 +213,29 @@ func (c *ResponseChrome) buildContent() string {
 	if c.data.Headers != nil {
 		contentType = c.data.Headers.Get("Content-Type")
 	}
-	return ui.Highlight(c.data.Body, contentType)
+	body := c.data.Body
+	if isJSONContentType(contentType) || (contentType == "" && looksLikeJSON(body)) {
+		if formatted, err := prettyJSON(body); err == nil {
+			body = formatted
+		}
+	}
+	return ui.Highlight(body, contentType)
+}
+
+func isJSONContentType(ct string) bool {
+	ct = strings.ToLower(strings.TrimSpace(ct))
+	return strings.Contains(ct, "application/json") || strings.Contains(ct, "+json")
+}
+
+func looksLikeJSON(s string) bool {
+	s = strings.TrimSpace(s)
+	return (strings.HasPrefix(s, "{") && strings.HasSuffix(s, "}")) || (strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]"))
+}
+
+func prettyJSON(s string) (string, error) {
+	var buf bytes.Buffer
+	if err := json.Indent(&buf, []byte(s), "", "  "); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
 }
