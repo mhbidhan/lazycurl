@@ -3,6 +3,7 @@ package chrome
 import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/mhbidhan/lazycurl/ui"
 )
 
 // URLChrome owns the URL input, its edit state and its panel.
@@ -82,6 +83,8 @@ func (c *URLChrome) View() string {
 	value := c.value
 	if c.editing {
 		value = c.input.View()
+	} else {
+		value = ui.HighlightVars(value)
 	}
 	return RenderPanel("URL", value, c.focused, c.active, c.width, c.height)
 }
