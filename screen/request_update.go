@@ -723,7 +723,13 @@ func (s *RequestScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, nil
 	case key.Matches(keyMsg, kb.ExportCurl):
 		if s.focus.RequestFocused() && s.mode == modeNormal && s.node.ID != 0 {
-			s.pm.Register(requestCurlExportPopup, chrome.NewCurlExportPopup(curl.Format(s.effectiveRequest()), s.width, s.height, nil))
+			resolved, err := s.resolvedRequest()
+			if err != nil {
+				s.message = "Error: " + err.Error()
+				s.syncChromes()
+				return s, nil
+			}
+			s.pm.Register(requestCurlExportPopup, chrome.NewCurlExportPopup(curl.Format(resolved), s.width, s.height, nil))
 			s.pm.Open(requestCurlExportPopup)
 		}
 		return s, nil

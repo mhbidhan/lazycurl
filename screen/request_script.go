@@ -12,6 +12,27 @@ import (
 	"github.com/mhbidhan/lazycurl/variable"
 )
 
+// resolvedRequest returns the effective request with variables resolved through
+// the active environment. It reuses prepareRequest so export follows the same
+// rules as execution and fails on the same undefined variables.
+func (s *RequestScreen) resolvedRequest() (store.Request, error) {
+	req := s.effectiveRequest()
+	prepared, err := s.prepareRequest()
+	if err != nil {
+		return store.Request{}, err
+	}
+	req.Method = prepared.Method
+	req.URL = prepared.URL
+	req.Headers = store.MarshalKeyValueFields(prepared.Headers)
+	req.Query = store.MarshalKeyValueFields(prepared.Params)
+	req.BodyType = prepared.BodyType
+	req.BodyRawType = prepared.BodyRawType
+	req.Body = prepared.Body
+	req.BodyFormData = store.MarshalKeyValueFields(prepared.FormData)
+	req.BodyURLEncoded = store.MarshalKeyValueFields(prepared.URLEncoded)
+	return req, nil
+}
+
 func (s *RequestScreen) prepareRequest() (script.Request, error) {
 	resolver, err := variable.NewResolver(s.environment)
 	if err != nil {

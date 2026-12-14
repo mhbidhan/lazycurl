@@ -9,6 +9,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/mhbidhan/lazycurl/chrome"
+	"github.com/mhbidhan/lazycurl/curl"
 	"github.com/mhbidhan/lazycurl/store"
 )
 
@@ -1152,6 +1153,72 @@ func TestCurlExportPopupOpensWithEffectiveRequest(t *testing.T) {
 	}
 	if view := s.View(); !strings.Contains(view, "curl -X 'POST'") || !strings.Contains(view, "https://example.com") {
 		t.Fatalf("export view:\n%s", view)
+	}
+}
+
+func TestCurlExportResolvesActiveEnvironment(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.environment = &store.Environment{Variables: `{"host":"api.example.com","token":"abc","name":"john"}`}
+	s.temp["url"] = "https://{{host}}/users"
+	s.temp["headers"] = `[{"key":"Authorization","value":"Bearer {{token}}","type":"text","enabled":true}]`
+	s.temp["bodyType"] = "raw"
+	s.temp["bodyRawType"] = "json"
+	s.temp["body"] = `{"name":"{{name}}"}`
+	s.syncChromes()
+
+	resolved, err := s.resolvedRequest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := curl.Format(resolved)
+	for _, want := range []string{"https://api.example.com/users", "Bearer abc", `"john"`} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("export missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "{{") {
+		t.Fatalf("export still contains placeholders:\n%s", text)
+	}
+
+	s.Update(keyMsg("X"))
+	if !s.pm.IsOpen() {
+		t.Fatal("X did not open curl export")
+	}
+}
+
+func TestCurlExportUndefinedVariablesBlockPopup(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.environment = &store.Environment{Variables: `{}`}
+	s.temp["url"] = "https://example.com/{{missing}}"
+	s.syncChromes()
+
+	s.Update(keyMsg("X"))
+	if s.pm.IsOpen() {
+		t.Fatal("export popup opened despite undefined variable")
+	}
+	if !strings.Contains(s.message, "Error: undefined variables: missing") {
+		t.Fatalf("message=%q", s.message)
+	}
+}
+
+func TestCurlExportWithoutEnvironmentBlocksPopup(t *testing.T) {
+	s, _, _ := newRequestScreen(t)
+	s.focus.SetPane(PaneRequest)
+	s.focus.SetSection(SectionRequest)
+	s.environment = nil
+	s.temp["url"] = "https://example.com/{{path}}"
+	s.syncChromes()
+
+	s.Update(keyMsg("X"))
+	if s.pm.IsOpen() {
+		t.Fatal("export popup opened without an environment")
+	}
+	if !strings.Contains(s.message, "Error: undefined variables: path") {
+		t.Fatalf("message=%q", s.message)
 	}
 }
 
